@@ -6,6 +6,7 @@ import { useWindowSize } from "react-use";
 import type { OmniPickerItem } from "metabase/common/components/Pickers";
 import { ResizeHandle } from "metabase/common/components/ResizeHandle";
 import { useSetting } from "metabase/common/hooks";
+import { NativeQueryParametersList } from "metabase/parameters/components/NativeQueryParametersList";
 import { NativeQueryEditor } from "metabase/querying/components/NativeQueryEditor";
 import { Notebook } from "metabase/querying/notebook/components/Notebook";
 import { Box } from "metabase/ui";
@@ -209,7 +210,7 @@ export function QueryEditorBody({
         onRejectProposed={onRejectProposed}
       >
         <NativeQueryEditor.TopBar>
-          <NativeQueryEditor.ParametersList />
+          <NativeQueryParametersList />
           {topBarInnerContent}
           <NativeQueryEditor.Sidebar
             features={NATIVE_EDITOR_SIDEBAR_FEATURES}
