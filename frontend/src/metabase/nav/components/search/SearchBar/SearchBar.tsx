@@ -19,12 +19,18 @@ import {
 } from "metabase/common/search";
 import { RecentsList } from "metabase/nav/components/search/RecentsList";
 import { SearchResultsDropdown } from "metabase/nav/components/search/SearchResultsDropdown";
-import { APP_BAR_HEIGHT } from "metabase/nav/constants";
 import { useDispatch, useSelector } from "metabase/redux";
 import type { LocationDescriptorObject } from "metabase/router";
 import { push, queryToSearch, useRouter } from "metabase/router";
 import { getSetting } from "metabase/selectors/settings";
-import { Box, Flex, Icon, UnstyledButton, rem } from "metabase/ui";
+import {
+  APP_BAR_HEIGHT,
+  Box,
+  Flex,
+  Icon,
+  UnstyledButton,
+  rem,
+} from "metabase/ui";
 import { modelToUrl } from "metabase/urls";
 import { isSmallScreen } from "metabase/utils/dom";
 import { isWithinIframe } from "metabase/utils/iframe";
