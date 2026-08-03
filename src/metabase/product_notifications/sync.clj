@@ -1,0 +1,124 @@
+(ns metabase.product-notifications.sync
+  "Best-effort reconciliation of validated product notification feeds."
+  (:require
+   [java-time.api :as t]
+   [metabase.models.interface :as mi]
+   [metabase.product-notifications.fetch :as fetch]
+   [metabase.product-notifications.models.product-notification]
+   [metabase.product-notifications.settings :as settings]
+   [metabase.util.log :as log]
+   [metabase.util.malli :as mu]
+   [toucan2.core :as t2]))
+
+(set! *warn-on-reflection* true)
+
+(defn- sync-notification!
+  [existing notification now]
+  (t2/with-transaction [_conn]
+    (if existing
+      ;; edits land in place; dismissals key off the row, so fixing copy never re-notifies
+      (t2/update! :model/ProductNotification (:id existing)
+                  {:schema_version (:schema_version notification)
+                   :content        (:content notification)
+                   :conditions     (:conditions notification)
+                   :position       (:position notification)
+                   :retired_at     nil
+                   :last_synced_at now})
+      (t2/insert! :model/ProductNotification
+                  (assoc notification :last_synced_at now)))))
+
+(defn- retire-notification!
+  [notification now]
+  (when-not (:retired_at notification)
+    (t2/with-transaction [_conn]
+      (t2/update! :model/ProductNotification (:id notification)
+                  {:retired_at now}))))
+
+(defn- log-feed-error!
+  [{:keys [notification-id phase exception]}]
+  (log/warnf exception
+             "Skipping product notification %s during %s"
+             (or notification-id "<unknown>")
+             (name phase)))
+
+(defn- sync-valid-notifications!
+  [existing-by-id notifications now]
+  (reduce
+   (fn [result notification]
+     (let [notification-id (:notification_id notification)
+           existing        (existing-by-id notification-id)]
+       (try
+         (sync-notification! existing notification now)
+         (-> result
+             (update :synced-ids conj notification-id)
+             (update :synced-count inc))
+         (catch Exception e
+           (let [phase (:phase (ex-data e) :database)]
+             (log/warnf e
+                        "Skipping product notification %s during %s"
+                        notification-id
+                        (name phase))
+             (cond-> (update result :error-count inc)
+               (= phase :database) (update :protected-ids conj notification-id)))))))
+   {:synced-ids    #{}
+    :protected-ids #{}
+    :synced-count  0
+    :error-count   0}
+   notifications))
+
+(defn- retire-missing-notifications!
+  [existing-by-id keep-ids now]
+  (reduce
+   (fn [error-count notification]
+     (if (and (not (:retired_at notification))
+              (not (contains? keep-ids (:notification_id notification))))
+       (try
+         (retire-notification! notification now)
+         error-count
+         (catch Exception e
+           (log/warnf e
+                      "Unable to retire product notification %s"
+                      (:notification_id notification))
+           (inc error-count)))
+       error-count))
+   0
+   (vals existing-by-id)))
+
+(mu/defn ^:private sync-notifications!
+  "Reconcile every valid notification without letting one item block the rest.
+
+  Invalid, unsupported, and missing IDs are retired. A database failure
+  preserves that item's last known state."
+  [{:keys [notifications errors]} :- [:map
+                                      [:notifications [:vector :map]]
+                                      [:errors [:vector :map]]]]
+  (doseq [error errors]
+    (log-feed-error! error))
+  (let [now            (mi/now)
+        existing-by-id (try
+                         (t2/select-fn->fn :notification_id identity :model/ProductNotification)
+                         (catch Exception e
+                           (throw (ex-info "Unable to load product notifications"
+                                           {:phase :database}
+                                           e))))
+        result         (sync-valid-notifications! existing-by-id notifications now)
+        keep-ids       (into (:synced-ids result) (:protected-ids result))
+        retire-errors  (retire-missing-notifications! existing-by-id keep-ids now)]
+    (-> result
+        (dissoc :synced-ids :protected-ids)
+        (update :error-count + (count errors) retire-errors))))
+
+(defn sync-from-source!
+  "Fetch and reconcile the remote feed, then record the completed sync."
+  []
+  (let [result (sync-notifications! (fetch/fetch-feed!))]
+    (try
+      (settings/product-notifications-last-synced-at! (t/offset-date-time))
+      (catch Exception e
+        (throw (ex-info "Unable to record the product notification sync"
+                        {:phase :setting}
+                        e))))
+    (log/infof "Synced %d product notifications with %d errors"
+               (:synced-count result)
+               (:error-count result))
+    result))

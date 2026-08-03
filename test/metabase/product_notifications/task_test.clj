@@ -1,32 +1,64 @@
 (ns metabase.product-notifications.task-test
   (:require
-   [clj-http.fake :as http-fake]
-   [clojure.string :as str]
    [clojure.test :refer :all]
-   [metabase.product-notifications.task :as pn.task]
-   [metabase.task.core :as task]))
+   [java-time.api :as t]
+   [metabase.config.core :as config]
+   [metabase.premium-features.core :as premium-features]
+   [metabase.product-notifications.settings :as settings]
+   [metabase.product-notifications.sync :as sync]
+   [metabase.product-notifications.task :as task]
+   [metabase.task.core :as task.core]
+   [metabase.test :as mt])
+  (:import
+   (org.quartz CronTrigger DisallowConcurrentExecution)))
 
-(def ^:private feed-route
-  #"https://static.metabase.com/notifications.json.*")
+(set! *warn-on-reflection* true)
 
-(deftest get-notifications-test
-  (testing "the fetched feed is parsed with keywordized keys"
-    (http-fake/with-fake-routes-in-isolation
-      {feed-route (constantly {:status 200
-                               :body   "{\"notifications\":[{\"id\":\"x\",\"schemaVersion\":1}]}"})}
-      (is (= {:notifications [{:id "x" :schemaVersion 1}]}
-             (@#'pn.task/get-notifications)))))
-  (testing "a non-200 response throws"
-    (http-fake/with-fake-routes-in-isolation
-      {feed-route (constantly {:status 500 :body "boom"})}
-      (is (thrown? Exception (@#'pn.task/get-notifications))))))
+(deftest sync-gating-test
+  (mt/with-dynamic-fn-redefs [premium-features/airgap-enabled (constantly false)]
+    (is (true? (#'task/sync-enabled?))))
+  (mt/with-dynamic-fn-redefs [premium-features/airgap-enabled (constantly true)]
+    (is (false? (#'task/sync-enabled?))))
+  (with-redefs [config/is-dev? true]
+    (mt/with-dynamic-fn-redefs [premium-features/airgap-enabled (constantly false)]
+      (is (false? (#'task/sync-enabled?))))))
 
-(deftest triggers-fetch-on-startup-test
-  (testing "init! schedules the recurring job and fires an immediate fetch on startup"
-    (let [scheduled? (atom false)
-          triggered  (atom nil)]
-      (with-redefs [task/schedule-task! (fn [_job _trigger] (reset! scheduled? true))
-                    task/trigger-now!   (fn [job-key] (reset! triggered job-key))]
-        (task/init! :metabase.product-notifications.task/FetchProductNotifications)
-        (is (true? @scheduled?))
-        (is (str/includes? (str @triggered) "metabase.task.product-notifications.job"))))))
+(deftest run-sync-test
+  (let [calls (atom 0)]
+    (mt/with-dynamic-fn-redefs [premium-features/airgap-enabled (constantly false)
+                                sync/sync-from-source!          #(swap! calls inc)]
+      (#'task/run-sync!)
+      (is (= 1 @calls)))))
+
+(deftest stale-test
+  (mt/with-temporary-setting-values [settings/product-notifications-last-synced-at nil]
+    (is (true? (#'task/stale?))))
+  (mt/with-temporary-setting-values
+    [settings/product-notifications-last-synced-at (t/minus (t/offset-date-time) (t/hours 5))]
+    (is (true? (#'task/stale?))))
+  (mt/with-temporary-setting-values
+    [settings/product-notifications-last-synced-at (t/minus (t/offset-date-time) (t/hours 1))]
+    (is (false? (#'task/stale?)))))
+
+(deftest job-metadata-test
+  (let [job-class (Class/forName "metabase.product_notifications.task.SyncProductNotifications")]
+    (is (.isAnnotationPresent job-class DisallowConcurrentExecution))))
+
+(deftest trigger-metadata-test
+  (let [^CronTrigger trigger (#'task/sync-trigger 3 15)]
+    (is (= "0 15 3/4 * * ? *" (.getCronExpression trigger)))
+    (is (= CronTrigger/MISFIRE_INSTRUCTION_DO_NOTHING
+           (.getMisfireInstruction trigger)))))
+
+(deftest startup-sync-test
+  (doseq [[enabled? stale? expected-triggers] [[true true 1]
+                                               [true false 0]
+                                               [false true 0]]]
+    (let [trigger-count (atom 0)]
+      (mt/with-dynamic-fn-redefs [task/sync-enabled?        (constantly enabled?)
+                                  task/stale?               (constantly stale?)
+                                  task.core/schedule-task!  (constantly nil)
+                                  task.core/trigger-now!    (fn [_job-key]
+                                                              (swap! trigger-count inc))]
+        (task.core/init! ::task/SyncProductNotifications)
+        (is (= expected-triggers @trigger-count))))))

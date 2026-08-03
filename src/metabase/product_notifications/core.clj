@@ -1,92 +1,213 @@
 (ns metabase.product-notifications.core
-  "Pure filtering logic for the in-app product notifications feed.
-
-  Given the raw feed fetched from static.metabase.com and a per-request context (the current user's superuser
-  status, the instance's edition/version/hosting, and the user's dismissals) decides which notifications are
-  relevant and undismissed. Kept dependency-free so it can be unit-tested without a running app."
+  "Validation, normalization, and eligibility rules for product notifications."
   (:require
    [clojure.string :as str]
    [java-time.api :as t]
-   [metabase.util.log :as log]))
+   [metabase.util.malli :as mu]
+   [metabase.util.malli.schema :as ms])
+  (:import
+   (org.semver4j Semver)))
 
 (set! *warn-on-reflection* true)
 
-(def supported-schema-versions
-  "Notification `schemaVersion`s this server knows how to render. Notifications authored with a newer schema
-  are ignored so old servers degrade gracefully."
-  #{1})
+(def ^:private schema-version-v1 1)
 
-(defn- absent?
-  "A condition value imposes no constraint (i.e. always passes) when it is missing (nil) or a blank string."
-  [v]
-  (or (nil? v) (and (string? v) (str/blank? v))))
+(def ^:private GenericNotification
+  [:map
+   [:id ms/NonBlankString]
+   [:schema_version pos-int?]])
 
-(def ^:private version-pattern
-  "Matches our standard version tags: an optional `v`, an optional edition digit (`0` = OSS, `1` = EE), then the
-  marketing `MAJOR.MINOR(.PATCH…)` — e.g. `v0.54.0`, `v1.54.3`, `0.54.0`, `54.0`. Capture group 1 is the marketing
-  part, which is all we compare on, so the `v0`/`v1` edition prefix is ignored. A trailing qualifier such as
-  `-RC1` is tolerated and ignored."
-  #"(?i)^v?(?:[01]\.)?(\d+(?:\.\d+)*)")
+(def ^:private MarketingVersion
+  [:re #"^\d+(?:\.\d+)*$"])
 
-(defn- comparable-version
-  "Parse one of our standard version strings into a vector of integers for comparison, ignoring the leading `v`
-  and the edition digit so that e.g. `v0.54.0` and `v1.54.0` compare equal. Returns nil for strings that aren't a
-  recognizable version (e.g. `vLOCAL_DEV`), which callers treat as not comparable."
-  [s]
-  (when (string? s)
-    (when-let [[_ marketing] (re-find version-pattern (str/trim s))]
-      (mapv parse-long (str/split marketing #"\.")))))
+(def ^:private UtcTemporalString
+  [:and ms/TemporalString [:re #".*Z$"]])
 
-(defn- compare-versions
-  "Compare two of our standard version strings by their marketing `MAJOR.MINOR…`, ignoring the `v0`/`v1` edition
-  prefix. Returns -1/0/1, or nil when either string isn't a recognizable version."
-  [a b]
-  (let [a (comparable-version a)
-        b (comparable-version b)]
-    (when (and a b)
-      (let [n   (max (count a) (count b))
-            pad #(into % (repeat (- n (count %)) 0))]
-        (compare (pad a) (pad b))))))
+(def ^:private ConditionsV1
+  [:map {:closed true}
+   [:audience [:enum "admins" "all_users"]]
+   [:deployment [:enum "cloud" "self_hosted" "any"]]
+   [:edition [:enum "oss" "ee" "any"]]
+   [:starts_at UtcTemporalString]
+   [:ends_at UtcTemporalString]
+   [:min_version {:optional true} [:maybe MarketingVersion]]
+   [:max_version {:optional true} [:maybe MarketingVersion]]])
 
-(defn- within-date-window?
-  "True when `today` (a `LocalDate`) is within the inclusive [start end] window. Missing bounds are open. A
-  malformed date string hides the notification rather than throwing."
-  [today start end]
-  (letfn [(day [s] (when-not (absent? s) (t/local-date s)))]
+(def ^:private NotificationV1
+  [:map {:closed true}
+   [:id ms/NonBlankString]
+   [:schema_version [:= schema-version-v1]]
+   [:title ms/NonBlankString]
+   [:description ms/NonBlankString]
+   [:icon {:optional true} [:maybe ms/NonBlankString]]
+   [:conditions ConditionsV1]])
+
+(def ^:private notification-schemas
+  {schema-version-v1 NotificationV1})
+
+(def ^:private Feed
+  [:map
+   [:notifications [:vector :any]]])
+
+(defn- parsed-version
+  [version]
+  (when version
     (try
-      (and (or (nil? (day start)) (not (t/before? today (day start))))
-           (or (nil? (day end))   (not (t/after?  today (day end)))))
-      (catch Exception e
-        (log/warn e "Invalid date in product notification condition; hiding notification")
-        false))))
+      (Semver/coerce version)
+      (catch Exception _
+        nil))))
 
-(defn- passes-conditions?
-  "True when every targeting condition on `conditions` passes for `ctx`. A condition that is missing or a blank
-  string imposes no constraint; `admin` is the exception, defaulting to admins-only when missing/blank — only an
-  explicit `admin false` opens a notification to all authenticated users."
-  [conditions {:keys [superuser? hosted? edition version today]}]
-  (let [{:keys [admin cloud start_date end_date min_version max_version]} conditions
-        cond-edition (:edition conditions)]
-    (and
-     (if (false? admin) true (boolean superuser?))
-     (or (absent? cloud) (= (boolean cloud) (boolean hosted?)))
-     (or (absent? cond-edition) (= (str/lower-case (name cond-edition)) edition))
-     (within-date-window? today start_date end_date)
-     ;; inclusive version window; an unparseable running version hides version-targeted notifications
-     (or (absent? min_version) (when-let [c (compare-versions version min_version)] (>= c 0)))
-     (or (absent? max_version) (when-let [c (compare-versions version max_version)] (<= c 0))))))
+(defn- marketing-version
+  [version]
+  (some->> version
+           (re-matches #"(?i)^v?[01]\.(.+)$")
+           second
+           parsed-version))
 
-(defn visible-notifications
-  "Given the raw `feed` map (`{:notifications [...]}`) and a per-user `ctx`, return the client-facing vector of
-  relevant, undismissed notifications, each trimmed to `{:id :title :content :icon}`.
+(defn- validate-version-range!
+  [notification-id {min-version :min_version, max-version :max_version}]
+  (let [^Semver minimum (parsed-version min-version)
+        ^Semver maximum (parsed-version max-version)]
+    (when (and min-version (nil? minimum))
+      (throw (ex-info "Invalid minimum product notification version"
+                      {:id notification-id, :version min-version})))
+    (when (and max-version (nil? maximum))
+      (throw (ex-info "Invalid maximum product notification version"
+                      {:id notification-id, :version max-version})))
+    (when (and minimum maximum (not (.isLowerThan minimum maximum)))
+      (throw (ex-info "Product notification minimum version must be lower than its maximum version"
+                      {:id notification-id
+                       :min-version min-version
+                       :max-version max-version})))))
 
-  `ctx` keys: `:superuser?`, `:hosted?`, `:edition` (\"oss\"/\"ee\"), `:version` (running version tag),
-  `:today` (a `LocalDate`), and `:dismissed-ids` (a collection of already-dismissed notification ids)."
-  [feed {:keys [dismissed-ids] :as ctx}]
-  (let [dismissed (set dismissed-ids)]
-    (into []
-          (comp (filter #(contains? supported-schema-versions (:schemaVersion %)))
-                (remove #(contains? dismissed (:id %)))
-                (filter #(passes-conditions? (:conditions %) ctx))
-                (map #(select-keys % [:id :title :content :icon])))
-          (:notifications feed))))
+(defn- normalized-notification
+  [schema position notification]
+  (mu/validate-throw schema notification)
+  (let [notification-id (:id notification)
+        conditions      (:conditions notification)
+        starts-at       (t/offset-date-time (:starts_at conditions))
+        ends-at         (t/offset-date-time (:ends_at conditions))]
+    (when-not (t/before? starts-at ends-at)
+      (throw (ex-info "Product notification start must be before its end"
+                      {:id notification-id})))
+    (validate-version-range! notification-id conditions)
+    ;; the client renders :content and the backend evaluates :conditions; keeping :content
+    ;; a blob means a new renderable field needs no migration
+    {:notification_id notification-id
+     :schema_version  (:schema_version notification)
+     :content         (dissoc notification :id :schema_version :conditions)
+     :conditions      conditions
+     :position        position}))
+
+(defn- valid-notification-id
+  [notification]
+  (let [notification-id (when (map? notification) (:id notification))]
+    (when (and (string? notification-id)
+               (not (str/blank? notification-id)))
+      notification-id)))
+
+(defn- notification-error
+  [notification phase exception]
+  {:notification-id (valid-notification-id notification)
+   :phase           phase
+   :exception       exception})
+
+(defn- normalized-notification-result
+  [duplicate-ids position notification]
+  (try
+    (mu/validate-throw GenericNotification notification)
+    (cond
+      (contains? duplicate-ids (:id notification))
+      {:error (notification-error
+               notification
+               :duplicate-id
+               (ex-info "Duplicate product notification ID"
+                        {:notification-id (:id notification)}))}
+
+      :else
+      (if-let [schema (notification-schemas (:schema_version notification))]
+        {:notification (normalized-notification schema position notification)}
+        {:error (notification-error
+                 notification
+                 :unsupported-schema
+                 (ex-info "Unsupported product notification schema"
+                          {:notification-id (:id notification)
+                           :schema-version  (:schema_version notification)}))}))
+    (catch Exception e
+      {:error (notification-error notification :validation e)})))
+
+(mu/defn normalized-feed :- [:map
+                             [:notifications [:vector :map]]
+                             [:errors [:vector :map]]]
+  "Validate a remote feed and normalize each valid notification for persistence.
+
+  Invalid, duplicate, and unsupported notifications are returned in `:errors`
+  without blocking valid notifications. New targeting conditions require a new
+  schema version."
+  [feed :- :map]
+  (mu/validate-throw Feed feed)
+  (let [notifications (:notifications feed)
+        duplicate-ids (->> notifications
+                           (keep valid-notification-id)
+                           frequencies
+                           (keep (fn [[notification-id n]]
+                                   (when (> n 1) notification-id)))
+                           set)]
+    (reduce-kv
+     (fn [result position notification]
+       (let [{normalized :notification, :keys [error]}
+             (normalized-notification-result duplicate-ids position notification)]
+         (if error
+           (update result :errors conj error)
+           (update result :notifications conj normalized))))
+     {:notifications []
+      :errors        []}
+     notifications)))
+
+(defn- time-matches?
+  [{starts-at :starts_at, ends-at :ends_at} now]
+  (let [starts-at (t/offset-date-time starts-at)
+        ends-at   (t/offset-date-time ends-at)]
+    (and (not (t/before? now starts-at))
+         (t/before? now ends-at))))
+
+(defn- version-matches?
+  [{min-version :min_version, max-version :max_version} version]
+  (if-not (or min-version max-version)
+    true
+    (when-let [^Semver current (marketing-version version)]
+      (let [^Semver minimum (parsed-version min-version)
+            ^Semver maximum (parsed-version max-version)]
+        (and (or (nil? minimum) (.isGreaterThanOrEqualTo current minimum))
+             (or (nil? maximum) (.isLowerThan current maximum)))))))
+
+(defn- eligible-v1?
+  [{:keys [retired_at conditions]}
+   {:keys [now superuser? hosted? enterprise? version]}]
+  (let [{:keys [audience deployment edition]} conditions]
+    (mu/validate-throw ConditionsV1 conditions)
+    (and (nil? retired_at)
+         (time-matches? conditions now)
+         (or (= audience "all_users")
+             (and (= audience "admins") superuser?))
+         (or (= deployment "any")
+             (= deployment (if hosted? "cloud" "self_hosted")))
+         (or (= edition "any")
+             (= edition (if enterprise? "ee" "oss")))
+         (version-matches? conditions version))))
+
+(def ^:private eligibility-evaluators
+  {schema-version-v1 eligible-v1?})
+
+(mu/defn eligible? :- :boolean
+  "Whether a persisted product notification applies to the supplied instance and person.
+
+  Unsupported schemas and invalid conditions are ineligible."
+  [notification :- :map
+   context :- :map]
+  (boolean
+   (when-let [evaluator (eligibility-evaluators (:schema_version notification))]
+     (try
+       (evaluator notification context)
+       (catch Exception _
+         false)))))

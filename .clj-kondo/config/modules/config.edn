@@ -1689,14 +1689,15 @@
 
   product-notifications
   {:team "UX West"
-   :api  #{metabase.product-notifications.init}
+   :api  #{metabase.product-notifications.api metabase.product-notifications.init}
    :uses #{api
+           app-db
            config
+           models
            premium-features
            settings
            task
-           util
-           version}}
+           util}}
 
   public-sharing
   {:team "UX West"
@@ -2672,8 +2673,7 @@
 
   version
   {:team "UX West"
-   :api  #{metabase.version.core
-           metabase.version.init}
+   :api  #{metabase.version.core metabase.version.init}
    :uses #{config
            settings
            system

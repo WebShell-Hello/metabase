@@ -2237,3 +2237,44 @@
                              :where  [:and
                                       [:= :provider "totp"]
                                       [:= :confirmed_at nil]]})))
+
+(def ^:dynamic *seed-product-notification-demo-data?*
+  "Whether the product notification demo-data migration should insert rows."
+  config/is-dev?)
+
+(def ^:private product-notification-demo-data
+  [{:notification_id "demo-product-notification-release"
+    :schema_version  1
+    :content         (json/encode {:title       "Product notifications are ready"
+                                   :description "This notification is visible to everyone. Dismiss it to try the per-user dismissal flow."
+                                   :icon        "sparkles"})
+    :conditions      (json/encode {:audience   "all_users"
+                                   :deployment "any"
+                                   :edition    "any"
+                                   :starts_at  "2026-01-01T00:00:00Z"
+                                   :ends_at    "2099-01-01T00:00:00Z"})
+    :position        0
+    :retired_at      nil
+    :last_synced_at  :%now
+    :created_at      :%now
+    :updated_at      :%now}
+   {:notification_id "demo-product-notification-admin"
+    :schema_version  1
+    :content         (json/encode {:title       "An admin-only notification"
+                                   :description "Only admins can see this one. It demonstrates audience targeting and display order."
+                                   :icon        "join_full_outer"})
+    :conditions      (json/encode {:audience   "admins"
+                                   :deployment "any"
+                                   :edition    "any"
+                                   :starts_at  "2026-01-01T00:00:00Z"
+                                   :ends_at    "2099-01-01T00:00:00Z"})
+    :position        1
+    :retired_at      nil
+    :last_synced_at  :%now
+    :created_at      :%now
+    :updated_at      :%now}])
+
+(define-migration SeedProductNotificationDemoData
+  (when *seed-product-notification-demo-data?*
+    (t2/query {:insert-into :product_notification
+               :values      product-notification-demo-data})))
