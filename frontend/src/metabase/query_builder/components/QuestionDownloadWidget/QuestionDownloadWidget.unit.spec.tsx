@@ -38,14 +38,17 @@ interface SetupOpts {
   card?: Card;
   result?: Dataset;
   settings?: Record<string, unknown>;
+  withCopy?: boolean;
 }
 
 const setup = ({
   card = TEST_CARD,
   result = TEST_RESULT,
   settings = { "enable-pivoted-exports": true },
+  withCopy = false,
 }: SetupOpts = {}) => {
   const onDownload = jest.fn();
+  const onCopyResults = jest.fn();
 
   const state = createMockState({
     entities: createMockEntitiesState({
@@ -65,13 +68,14 @@ const setup = ({
       question={question}
       result={result}
       onDownload={onDownload}
+      onCopyResults={withCopy ? onCopyResults : undefined}
     />,
     {
       storeInitialState: state,
     },
   );
 
-  return { onDownload };
+  return { onDownload, onCopyResults };
 };
 
 describe("QuestionDownloadWidget", () => {
@@ -255,6 +259,39 @@ describe("QuestionDownloadWidget", () => {
 
       await waitFor(() => expect(putCalls()).toHaveLength(2));
     });
+  });
+
+  it("should not render the copy button without an onCopyResults handler", () => {
+    setup();
+
+    expect(screen.queryByTestId("copy-results-button")).not.toBeInTheDocument();
+  });
+
+  it("should trigger a formatted copy by default", async () => {
+    const { onCopyResults } = setup({ withCopy: true });
+
+    await userEvent.click(screen.getByTestId("copy-results-button"));
+
+    expect(onCopyResults).toHaveBeenCalledWith({ enableFormatting: true });
+  });
+
+  it("should hide the copy button when the png format is selected", async () => {
+    setup({ card: { ...TEST_CARD, display: "line" }, withCopy: true });
+
+    expect(screen.getByTestId("copy-results-button")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByLabelText(".png"));
+
+    expect(screen.queryByTestId("copy-results-button")).not.toBeInTheDocument();
+  });
+
+  it("should trigger an unformatted copy when formatting is toggled off", async () => {
+    const { onCopyResults } = setup({ withCopy: true });
+
+    await userEvent.click(screen.getByLabelText("Keep the data formatted"));
+    await userEvent.click(screen.getByTestId("copy-results-button"));
+
+    expect(onCopyResults).toHaveBeenCalledWith({ enableFormatting: false });
   });
 
   it("should show maximum download size text only for xlsx format when results are truncated", async () => {

@@ -18,6 +18,7 @@ import {
   Button,
   Flex,
   FocusTrap,
+  Group,
   Icon,
   Stack,
   type StackProps,
@@ -41,6 +42,7 @@ type QuestionDownloadWidgetProps = {
     enableFormatting: boolean;
     enablePivot: boolean;
   }) => Promise<void>;
+  onCopyResults?: (opts: { enableFormatting: boolean }) => Promise<void>;
   disabled?: boolean;
   formatPreference?: FormatPreference;
 } & StackProps;
@@ -70,6 +72,7 @@ export const QuestionDownloadWidget = ({
   question,
   result,
   onDownload,
+  onCopyResults,
   disabled = false,
   formatPreference: formatPreferenceOverride,
   ...stackProps
@@ -105,6 +108,10 @@ export const QuestionDownloadWidget = ({
   const [isPivoted, setIsPivoted] = useState(canConfigurePivoting);
   const [isFormatted, setIsFormatted] = useState(true);
 
+  // Copying puts table data on the clipboard, which would be confusing while
+  // an image format is selected.
+  const canCopyToClipboard = onCopyResults != null && format !== "png";
+
   const hasTruncatedResults =
     result.data != null && result.data.rows_truncated != null;
   const limitedDownloadSizeText =
@@ -112,6 +119,7 @@ export const QuestionDownloadWidget = ({
     t`The maximum download size is 1 million rows.`;
 
   const [loading, setLoading] = useState(false);
+  const [copying, setCopying] = useState(false);
 
   const handleFormatChange = (newFormat: ExportFormat) => {
     setUserSelectedFormat(newFormat);
@@ -164,6 +172,14 @@ export const QuestionDownloadWidget = ({
     });
 
     setLoading(false);
+  };
+
+  const handleCopy = async () => {
+    setCopying(true);
+
+    await onCopyResults?.({ enableFormatting: isFormatted });
+
+    setCopying(false);
   };
 
   const showPivotXlsxExportHint =
@@ -237,15 +253,23 @@ export const QuestionDownloadWidget = ({
             )}
           </Box>
         )}
-        <Button
-          data-testid="download-results-button"
-          mt="auto"
-          ml="auto"
-          variant="filled"
-          loading={loading}
-          onClick={handleDownload}
-          disabled={disabled}
-        >{t`Download`}</Button>
+        <Group mt="auto" ml="auto" gap="sm">
+          {canCopyToClipboard && (
+            <Button
+              data-testid="copy-results-button"
+              loading={copying}
+              onClick={handleCopy}
+              disabled={disabled}
+            >{t`Copy to clipboard`}</Button>
+          )}
+          <Button
+            data-testid="download-results-button"
+            variant="filled"
+            loading={loading}
+            onClick={handleDownload}
+            disabled={disabled}
+          >{t`Download`}</Button>
+        </Group>
       </Stack>
     </FocusTrap>
   );
