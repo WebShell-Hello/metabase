@@ -1,5 +1,7 @@
 import { useMemo } from "react";
 
+import { NativeQueryParametersList } from "metabase/parameters/components/NativeQueryParametersList";
+import { TemplateTagsSidebar } from "metabase/parameters/components/TemplateTagsSidebar";
 import { PLUGIN_REMOTE_SYNC } from "metabase/plugins";
 import {
   QueryEditor,
@@ -92,6 +94,8 @@ export function TransformEditor({
       uiState={uiState}
       uiOptions={mergedUiOptions}
       proposedQuery={proposedQuery}
+      parametersList={<NativeQueryParametersList />}
+      templateTagsSidebar={TemplateTagsSidebar}
       onChangeQuery={handleQueryChange}
       onChangeUiState={onChangeUiState}
       onAcceptProposed={onAcceptProposed}
