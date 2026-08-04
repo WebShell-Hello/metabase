@@ -48,6 +48,10 @@ export type CreateTestPlanInput = {
   elements: ModuleDef[];
   rules: Rule[];
   changedFiles: string[];
+  // False disables module-graph selection: each suite runs in full when any
+  // frontend file changed or its force-all flags fire, and is skipped
+  // otherwise. Used off pull requests.
+  narrow: boolean;
   // Parsed dependency-cruiser edges, or null to fall back to the rules graph.
   fileDependencies: FileDependency[] | null;
   testFilesBySuite: { unit: string[]; loki: string[]; e2e: string[] };
@@ -130,6 +134,7 @@ export function createTestPlan({
   elements,
   rules,
   changedFiles,
+  narrow,
   fileDependencies,
   testFilesBySuite,
   e2eSpecFiles,
@@ -142,6 +147,7 @@ export function createTestPlan({
   feFilesTotal,
   beFilesTotal,
 }: CreateTestPlanInput): TestPlan {
+  // Step 1: build the module graphs and map the change onto them.
   const rulesGraph = buildModuleGraph(elements, rules);
   const usageGraph = fileDependencies
     ? buildUsageModuleGraph(elements, fileDependencies)
@@ -158,6 +164,7 @@ export function createTestPlan({
   // collapsed to (see filterAffectedE2eSpecs).
   const featureModules = new Set(getFeatureModules(elements));
 
+  // Step 2: derive the force-all signals selection must not override.
   // cljc/cljs compile into the FE bundle, so they force a full run that module
   // selection can't narrow — same effect as a suite's own infra changing.
   const unitForceAll = unitInfraTouched || sharedSourcesTouched;
@@ -172,22 +179,21 @@ export function createTestPlan({
     beFilesChanged > 0 ||
     e2eSpecFiles === null;
 
-  const select = (forceAll: boolean, affected: Set<string>, files: string[]) =>
-    forceAll ? files : filterAffectedTests(nodes, affected, files);
-
+  // Step 3: decide each suite, per graph.
   const { unit, loki, e2e } = testFilesBySuite;
-  const unitRules = select(unitForceAll, rulesAffected, unit);
-  const unitUsage = select(unitForceAll, usageAffected, unit);
-  const lokiRules = select(lokiForceAll, rulesAffected, loki);
-  const lokiUsage = select(lokiForceAll, usageAffected, loki);
 
-  // Precompute spec -> feature modules once (null when e2e runs in full).
+  // Precompute spec -> feature modules once (null when e2e never narrows).
   const specFeatures =
-    e2eForceAll || e2eSpecFiles === null
+    !narrow || e2eForceAll || e2eSpecFiles === null
       ? null
       : specFeatureModules(nodes, featureModules, e2eSpecFiles);
   // A spec that was itself edited always runs, even when no app module changed.
   const changedSet = new Set(changedFiles);
+
+  const selectUnit = (affected: Set<string>) =>
+    filterAffectedTests(nodes, affected, unit);
+  const selectLoki = (affected: Set<string>) =>
+    filterAffectedTests(nodes, affected, loki);
   const selectE2e = (affected: Set<string>): string[] => {
     if (specFeatures === null) {
       return e2e;
@@ -197,9 +203,35 @@ export function createTestPlan({
     );
     return e2e.filter((spec) => narrowed.has(spec) || changedSet.has(spec));
   };
-  const e2eRules = selectE2e(rulesAffected);
-  const e2eUsage = selectE2e(usageAffected);
 
+  // One suite's selection. The decision, in order:
+  // a force-all signal runs the full suite,
+  // narrowing (pull requests) applies the module selection,
+  // and a non-narrowing run gates on any frontend change instead of the graph,
+  // so a graph mistake can never skip a suite at the last gate before master.
+  const decide = (
+    forceAll: boolean,
+    affected: Set<string>,
+    files: string[],
+    selection: (affected: Set<string>) => string[],
+  ): string[] => {
+    if (forceAll) {
+      return files;
+    }
+    if (narrow) {
+      return selection(affected);
+    }
+    return feFilesChanged > 0 ? files : [];
+  };
+
+  const unitRules = decide(unitForceAll, rulesAffected, unit, selectUnit);
+  const unitUsage = decide(unitForceAll, usageAffected, unit, selectUnit);
+  const lokiRules = decide(lokiForceAll, rulesAffected, loki, selectLoki);
+  const lokiUsage = decide(lokiForceAll, usageAffected, loki, selectLoki);
+  const e2eRules = decide(e2eForceAll, rulesAffected, e2e, selectE2e);
+  const e2eUsage = decide(e2eForceAll, usageAffected, e2e, selectE2e);
+
+  // Step 4: emit the plan and its stats.
   return {
     stats: {
       fe_files_changed: feFilesChanged,

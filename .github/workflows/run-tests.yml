@@ -40,7 +40,9 @@ jobs:
       custom_viz_all: ${{ steps.changes.outputs.custom_viz_all }}
       stats: ${{ steps.compute.outputs.stats }}
       fe_unit_specs_to_run: ${{ steps.compute.outputs.fe_unit_specs_to_run }}
+      fe_unit_specs_count: ${{ steps.compute.outputs.fe_unit_specs_count }}
       loki_stories_to_run: ${{ steps.compute.outputs.loki_stories_to_run }}
+      loki_mode: ${{ steps.loki.outputs.mode }}
       e2e_specs_to_run: ${{ steps.compute.outputs.e2e_specs_to_run }}
     steps:
       - uses: actions/checkout@v6
@@ -54,7 +56,7 @@ jobs:
           filters: .github/file-paths.yaml
       - name: Create test plan
         id: compute
-        if: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/master') }}
+        if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master') }}
         uses: ./.github/actions/create-test-plan
         with:
           changed-files: ${{ steps.changes.outputs.all_changed_files }}
@@ -64,6 +66,35 @@ jobs:
           loki-infra-touched: ${{ steps.changes.outputs.frontend_loki_infra }}
           e2e-infra-touched: ${{ steps.changes.outputs.e2e_infra }}
           shared-sources-touched: ${{ steps.changes.outputs.shared_sources }}
+          # Off pull requests the plan still gates suites, but never trims them.
+          narrow: ${{ github.event_name == 'pull_request' }}
+      # The spec lists can exceed what fits in a workflow-call input,
+      # so fe-tests-unit and visual-test read the plan from this artifact instead.
+      - name: Upload test plan
+        if: ${{ github.event_name == 'pull_request' && steps.compute.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-plan
+          path: test-plan.json
+          retention-days: 1
+      # The plan decides: none skips the visual-test job, filter narrows it,
+      # all runs the whole whitelist.
+      # Off pull requests the plan never trims (narrow=false), so filter cannot occur there.
+      - name: Select Loki mode
+        id: loki
+        if: ${{ steps.compute.outcome == 'success' }}
+        run: |
+          count=$(jq '.loki_stories_to_run | length' test-plan.json)
+          total=$(jq '.stats.loki_stories_all' test-plan.json)
+          if [ "$count" -eq 0 ]; then
+            mode=none
+          elif [ "$count" -lt "$total" ]; then
+            mode=filter
+          else
+            mode=all
+          fi
+          echo "Loki mode: $mode"
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
 
   upload-affected-tests-stats:
     needs: create-test-plan
@@ -181,6 +212,10 @@ jobs:
       skip: ${{ needs.create-test-plan.outputs.frontend_all != 'true' }}
       skip-lint: ${{ needs.create-test-plan.outputs.frontend_all != 'true' && needs.create-test-plan.outputs.e2e_all != 'true' }}
       skip-custom-viz: ${{ needs.create-test-plan.outputs.custom_viz_all != 'true' }}
+      # The plan decides whether unit specs run.
+      # An empty selection skips the job, and so does having no plan at all (workflow_dispatch).
+      skip-unit: ${{ needs.create-test-plan.outputs.fe_unit_specs_count == '0' || needs.create-test-plan.outputs.fe_unit_specs_count == '' }}
+      unit-specs-from-plan: ${{ github.event_name == 'pull_request' }}
 
   e2e-tests:
     needs: [create-test-plan, uberjar]
@@ -209,6 +244,94 @@ jobs:
       # merge queue) the paths-filter still computes these file lists, so without this guard a push
       # that touched only specs would silently run a narrowed suite — we always want the full suite there.
       specs: ${{ github.event_name == 'pull_request' && needs.create-test-plan.outputs.e2e_all_files == needs.create-test-plan.outputs.e2e_specs_files && needs.create-test-plan.outputs.e2e_specs_files || '' }}
+
+  # Branch protection requires a check named `visual-test`, so the job key must not change.
+  visual-test:
+    needs: [create-test-plan]
+    if: |
+      !cancelled() && needs.create-test-plan.result == 'success' &&
+      (github.event_name == 'pull_request' || github.event_name == 'merge_group') &&
+      needs.create-test-plan.outputs.loki_mode != 'none'
+    runs-on: ${{ vars.DEFAULT_RUNNER_KEY }}
+    timeout-minutes: 60
+    services:
+      docker:
+        image: docker:19.03.12
+        options: --privileged
+        ports:
+          - 2376:2376
+        env:
+          DOCKER_TLS_CERTDIR: /certs
+        volumes:
+          - /var/run/docker.sock:/var/run/docker.sock
+          - /tmp/docker-certs:/certs/client
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+
+      - name: Prepare frontend environment
+        uses: ./.github/actions/prepare-frontend
+
+      - name: Prepare back-end environment
+        uses: ./.github/actions/prepare-backend
+
+      - name: Compile CLJS
+        run: NODE_ENV=development bun run build-pure:cljs
+
+      - name: Build Storybook
+        run: bun run build-storybook
+
+      - name: Download test plan
+        id: plan
+        if: ${{ needs.create-test-plan.outputs.loki_mode == 'filter' }}
+        uses: actions/download-artifact@v8
+        with:
+          name: test-plan
+        # A missing artifact falls back to the full suite below.
+        continue-on-error: true
+
+      # Maps the plan's affected story files to concrete story names
+      # via the storybook index, re-applying the loki.config.js whitelist
+      # (a CLI --storiesFilter replaces it).
+      - name: Compute stories filter
+        id: filter
+        if: ${{ steps.plan.outcome == 'success' }}
+        run: |
+          node .github/scripts/loki-affected-stories.mjs \
+            test-plan.json storybook-static/index.json > loki-filter.json
+          count=$(jq .count loki-filter.json)
+          echo "$count affected stories pass the whitelist."
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          {
+            echo "regex<<LOKI_FILTER_EOF"
+            jq -r .regex loki-filter.json
+            echo "LOKI_FILTER_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Run Loki Visual Tests
+        if: ${{ steps.filter.outcome == 'skipped' || steps.filter.outputs.count != '0' }}
+        env:
+          STORIES_REGEX: ${{ steps.filter.outputs.regex }}
+        run: |
+          if [ -n "$STORIES_REGEX" ]; then
+            bun run test-visual:loki --reactUri file:./storybook-static \
+              --verboseRenderer --storiesFilter "$STORIES_REGEX"
+          else
+            bun run test-visual:loki --reactUri file:./storybook-static --verboseRenderer
+          fi
+
+      - name: Generate Visual Report on Failure
+        if: failure()
+        run: bun run test-visual:loki-report
+
+      - name: Upload Artifact
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: loki-report
+          include-hidden-files: true
+          path: .loki/
+          if-no-files-found: ignore
 
   embedding-sdk-package:
     needs: [create-test-plan]

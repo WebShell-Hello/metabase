@@ -6,16 +6,29 @@ on:
       skip:
         type: boolean
         default: false
+      # fe-tests-unit is gated by this alone - the caller decides from the test plan.
+      skip-unit:
+        type: boolean
+        default: false
       skip-lint:
         type: boolean
         default: false
       skip-custom-viz:
         type: boolean
         default: false
+      # Narrow fe-tests-unit to the affected specs from the caller's test-plan artifact.
+      # Off (or a missing artifact) runs the full suite.
+      unit-specs-from-plan:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       skip:
-        description: "Skip main frontend jobs (type-check, unit tests, timezone tests)"
+        description: "Skip main frontend jobs (type-check, timezone tests)"
+        type: boolean
+        default: false
+      skip-unit:
+        description: "Skip frontend unit tests"
         type: boolean
         default: false
       skip-lint:
@@ -86,7 +99,7 @@ jobs:
         name: Check types
 
   fe-tests-unit:
-    if: ${{ !inputs.skip }}
+    if: ${{ !inputs.skip-unit }}
     runs-on: ${{ vars.DEFAULT_RUNNER_KEY }}
     timeout-minutes: 30
     strategy:
@@ -107,9 +120,35 @@ jobs:
         # Resolve JOB_ID before the long test step so the ci-conductor reporter
         # below can link failures to this exact job. Best-effort.
         uses: ./.github/actions/resolve-job-id
+      - name: Download test plan
+        id: plan
+        if: ${{ inputs.unit-specs-from-plan }}
+        uses: actions/download-artifact@v8
+        with:
+          name: test-plan
+        # A missing artifact falls back to the full suite below.
+        continue-on-error: true
       - name: Run frontend unit tests
         id: fe-tests
-        run: bun run test-unit --silent --shard=${{ matrix.shard }}/${{ env.SHARDS }}
+        env:
+          USE_TEST_PLAN: ${{ inputs.unit-specs-from-plan && steps.plan.outcome == 'success' }}
+        run: |
+          if [ "$USE_TEST_PLAN" = "true" ] && [ -f test-plan.json ]; then
+            count=$(jq '.fe_unit_specs_to_run | length' test-plan.json)
+            total=$(jq '.stats.unit_specs_all' test-plan.json)
+            # An empty selection never reaches this job - the caller skips it
+            # via skip-unit - so count is only narrowing, not gating.
+            if [ "$count" -gt 0 ] && [ "$count" -lt "$total" ]; then
+              echo "Running $count of $total unit specs from the test plan."
+              # -s keeps even a near-full selection in one jest invocation.
+              # A split would be correct but re-run the cljs build per chunk.
+              jq -r '.fe_unit_specs_to_run[]' test-plan.json | xargs -s 1000000 bun run test-unit \
+                --silent --shard=${{ matrix.shard }}/${{ env.SHARDS }} --runTestsByPath
+              exit $?
+            fi
+            echo "Running the full unit suite."
+          fi
+          bun run test-unit --silent --shard=${{ matrix.shard }}/${{ env.SHARDS }}
         # Keep this step continue-on-error because the quarantine logic controls whether it ultimately fails.
         continue-on-error: true
       - name: Report failed tests to ci-conductor

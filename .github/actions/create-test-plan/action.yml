@@ -23,6 +23,12 @@ inputs:
   shared-sources-touched:
     description: Whether cljc/cljs/package.json changed.
     required: true
+  narrow:
+    description: >-
+      Whether selection may trim suites. "false" still gates suites on having
+      any selected work, but runs them in full.
+    required: false
+    default: "true"
 
 outputs:
   stats:
@@ -31,6 +37,9 @@ outputs:
   fe_unit_specs_to_run:
     description: Unit specs to run (JSON array).
     value: ${{ steps.compute.outputs.fe_unit_specs_to_run }}
+  fe_unit_specs_count:
+    description: Number of unit specs to run.
+    value: ${{ steps.compute.outputs.fe_unit_specs_count }}
   loki_stories_to_run:
     description: Loki stories to run (JSON array).
     value: ${{ steps.compute.outputs.loki_stories_to_run }}
@@ -82,6 +91,7 @@ runs:
         LOKI_INFRA_TOUCHED: ${{ inputs.loki-infra-touched }}
         E2E_INFRA_TOUCHED: ${{ inputs.e2e-infra-touched }}
         SHARED_SOURCES_TOUCHED: ${{ inputs.shared-sources-touched }}
+        NARROW: ${{ inputs.narrow }}
         DEP_GRAPH_JSON: dependency-graph.json
         E2E_SPEC_MANIFEST: ${{ steps.manifest.outputs.path }}
       run: |
@@ -89,6 +99,7 @@ runs:
         bun .github/scripts/create-test-plan.ts > test-plan.json
         echo "stats=$(jq -c '.stats' test-plan.json)" >> "$GITHUB_OUTPUT"
         echo "fe_unit_specs_to_run=$(jq -c '.fe_unit_specs_to_run' test-plan.json)" >> "$GITHUB_OUTPUT"
+        echo "fe_unit_specs_count=$(jq '.fe_unit_specs_to_run | length' test-plan.json)" >> "$GITHUB_OUTPUT"
         echo "loki_stories_to_run=$(jq -c '.loki_stories_to_run' test-plan.json)" >> "$GITHUB_OUTPUT"
         echo "e2e_specs_to_run=$(jq -c '.e2e_specs_to_run' test-plan.json)" >> "$GITHUB_OUTPUT"
 
