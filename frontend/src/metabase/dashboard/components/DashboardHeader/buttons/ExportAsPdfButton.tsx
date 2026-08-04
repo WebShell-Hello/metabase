@@ -5,9 +5,9 @@ import { t } from "ttag";
 import { ToolbarButton } from "metabase/common/components/ToolbarButton";
 import { useDashboardContext } from "metabase/dashboard/context";
 import { useDispatch } from "metabase/redux";
-import { downloadDashboardToPdf } from "metabase/redux/downloads";
 import type { ActionIconProps } from "metabase/ui";
 import { checkNotNull } from "metabase/utils/types";
+import { downloadDashboardToPdf } from "metabase/visualizations/redux/downloads";
 
 export const ExportAsPdfButton = (
   props: ActionIconProps & ButtonHTMLAttributes<HTMLButtonElement>,
