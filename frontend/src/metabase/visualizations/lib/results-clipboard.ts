@@ -51,7 +51,7 @@ export function getResultsClipboardText({
   const settings = getComputedSettingsForSeries(series);
 
   if (pivoted && card.display === "pivot") {
-    const grid = getPivotGrid(series, settings);
+    const grid = getPivotGrid(series, settings, translate);
     if (grid) {
       return { text: toTsv(grid.lines), rowCount: grid.bodyRowCount };
     }
@@ -112,10 +112,14 @@ interface MultiLevelPivotResult {
 // Serializes the same grid the pivot table renders: multi-level top and left
 // headers placed by their offset/depth geometry, subtotal and grand-total
 // rows included. Values come out of multiLevelPivot already formatted, so
-// the pivoted copy is always "as displayed".
+// the pivoted copy is always "as displayed". Content translation applies to
+// top header values and row-dimension titles only, matching the renderer
+// (TopHeaderCell and PivotTableInner translate those cells; left header
+// values and body cells are rendered untranslated).
 function getPivotGrid(
   series: RawSeries,
   settings: ComputedVisualizationSettings,
+  translate: ContentTranslationFunction,
 ): { lines: string[][]; bodyRowCount: number } | null {
   const [{ data }] = series;
   const pivoted: MultiLevelPivotResult | null = DataGrid.multiLevelPivot(
@@ -148,13 +152,19 @@ function getPivotGrid(
   );
   for (const item of topHeaderItems) {
     const lineIndex = topRowCount - item.maxDepthBelow - 1;
-    headerLines[lineIndex][leftColumnCount + item.offset] = item.value ?? "";
+    headerLines[lineIndex][leftColumnCount + item.offset] = String(
+      translate(item.value ?? ""),
+    );
   }
   rowIndexes.forEach((columnIndex, position) => {
-    headerLines[topRowCount - 1][position] = getTitleForColumn(
-      columnsWithoutPivotGroup[columnIndex],
-      series,
-      settings,
+    headerLines[topRowCount - 1][position] = String(
+      translate(
+        getTitleForColumn(
+          columnsWithoutPivotGroup[columnIndex],
+          series,
+          settings,
+        ),
+      ),
     );
   });
 

@@ -1,3 +1,4 @@
+import type { ContentTranslationFunction } from "metabase/content-translation/types";
 import { registerVisualizations } from "metabase/visualizations/register";
 import {
   createMockCard,
@@ -373,6 +374,25 @@ describe("getResultsClipboardText", () => {
         ),
       );
       expect(rowCount).toBe(2);
+    });
+
+    it("content-translates top headers and dimension titles like the renderer", () => {
+      const shout: ContentTranslationFunction = (value) =>
+        typeof value === "string" ? value.toUpperCase() : value;
+
+      const { text } = getResultsClipboardText({
+        card: PIVOT_CARD,
+        data: PIVOT_DATA,
+        formatted: true,
+        pivoted: true,
+        translate: shout,
+      });
+
+      expect(text).toBe(
+        ["CATEGORY\tALPHA\tBETA", "Doohickey\t10\t20", "Gizmo\t30\t"].join(
+          "\n",
+        ),
+      );
     });
 
     it("serializes flat base rows without the pivot-grouping column when not pivoted", () => {
