@@ -24,10 +24,6 @@ import {
   getIsPaidPlan,
 } from "metabase/selectors/settings";
 import { getUserIsAdmin } from "metabase/selectors/user";
-import {
-  getApplicationName,
-  getShowMetabaseLinks,
-} from "metabase/selectors/whitelabel";
 import { getSetting, useSetting } from "metabase/settings";
 import {
   Accordion,
@@ -41,6 +37,7 @@ import {
   rem,
 } from "metabase/ui";
 import * as Urls from "metabase/urls";
+import { getApplicationName, getShowMetabaseLinks } from "metabase/whitelabel";
 
 import S from "./Onboarding.module.css";
 import {
