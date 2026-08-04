@@ -1,6 +1,7 @@
 (ns metabase.usage-metadata.core-test
   (:require
    [clojure.test :refer :all]
+   [metabase.test :as mt]
    [metabase.usage-metadata.core :as usage-metadata]
    [metabase.usage-metadata.insights :as insights]))
 
@@ -34,56 +35,139 @@
    :observation {:type :low-cardinality, :value 5}
    :count       1})
 
-(deftest implicit-segments-delegate-to-insights-test
+(def ^:private sample-candidate-table-report
+  {:candidates
+   [{:table {:id 42
+             :database-id 1
+             :database-name "DB"
+             :schema nil
+             :name "orders"
+             :display-name "Orders"
+             :description nil
+             :data-layer :final
+             :data-authority :authoritative
+             :view-count 7}
+     :evidence {:source-items [{:id 99
+                                :name "Question"
+                                :type :question
+                                :verified? true
+                                :official-collection? false
+                                :popular? true
+                                :view-count 12
+                                :dependency-paths [{:direct? true, :models []}]}]
+                :distinct-source-count 1
+                :verified-source-count 1
+                :official-source-count 0
+                :popular-source-count 1
+                :total-view-count 12}}]
+   :unsupported-source-items []})
+
+(def ^:private sample-candidate-metric
+  {:definition {:lib/type :mbql/query
+                :database 1
+                :stages [{:lib/type :mbql.stage/mbql
+                          :source-table 42
+                          :aggregation [[:sum {} [:field {} 10]]]
+                          :filters [[:= {} [:field {} 11] "paid"]]}]}
+   :suggested-name "Paid revenue"
+   :suggested-description "Revenue from paid orders"
+   :aggregation [:sum {} [:field {} 10]]
+   :required-tables [{:id 42
+                      :database-id 1
+                      :database-name "DB"
+                      :schema nil
+                      :name "orders"
+                      :display-name "Orders"
+                      :description nil
+                      :data-layer :final
+                      :data-authority :authoritative
+                      :view-count 7
+                      :published? true}]
+   :evidence {:source-items [{:id 99
+                              :name "Paid revenue question"
+                              :type :question
+                              :verified? true
+                              :official-collection? false
+                              :popular? true
+                              :view-count 12
+                              :stage-numbers [0]
+                              :joined? false}]
+              :distinct-source-count 1
+              :verified-source-count 1
+              :official-source-count 0
+              :popular-source-count 1
+              :total-view-count 12}})
+
+(deftest ^:parallel candidate-tables-delegate-to-insights-test
   (let [captured-args (atom nil)]
-    (with-redefs [insights/implicit-segments
-                  (fn [opts]
-                    (reset! captured-args opts)
-                    [sample-segment])]
+    (mt/with-dynamic-fn-redefs [insights/candidate-tables
+                                (fn [opts]
+                                  (reset! captured-args opts)
+                                  sample-candidate-table-report)]
+      (is (= sample-candidate-table-report
+             (usage-metadata/candidate-tables {:limit 3})))
+      (is (= {:limit 3} @captured-args)))))
+
+(deftest ^:parallel candidate-metrics-delegate-to-insights-test
+  (let [captured-args (atom nil)]
+    (mt/with-dynamic-fn-redefs [insights/candidate-metrics
+                                (fn [opts]
+                                  (reset! captured-args opts)
+                                  [sample-candidate-metric])]
+      (is (= [sample-candidate-metric]
+             (usage-metadata/candidate-metrics {:limit 3})))
+      (is (= {:limit 3} @captured-args)))))
+
+(deftest ^:parallel implicit-segments-delegate-to-insights-test
+  (let [captured-args (atom nil)]
+    (mt/with-dynamic-fn-redefs [insights/implicit-segments
+                                (fn [opts]
+                                  (reset! captured-args opts)
+                                  [sample-segment])]
       (is (= [sample-segment]
              (usage-metadata/implicit-segments {:source-type :card, :source-id 99, :limit 3})))
       (is (= {:source-type :card, :source-id 99, :limit 3}
              @captured-args)))))
 
-(deftest implicit-metrics-delegate-to-insights-test
+(deftest ^:parallel implicit-metrics-delegate-to-insights-test
   (let [captured-args (atom nil)]
-    (with-redefs [insights/implicit-metrics
-                  (fn [opts]
-                    (reset! captured-args opts)
-                    [sample-metric])]
+    (mt/with-dynamic-fn-redefs [insights/implicit-metrics
+                                (fn [opts]
+                                  (reset! captured-args opts)
+                                  [sample-metric])]
       (is (= [sample-metric]
              (usage-metadata/implicit-metrics {:source-type :table, :source-id 42, :limit 7})))
       (is (= {:source-type :table, :source-id 42, :limit 7}
              @captured-args)))))
 
-(deftest implicit-dimensions-delegate-to-insights-test
+(deftest ^:parallel implicit-dimensions-delegate-to-insights-test
   (let [captured-args (atom nil)]
-    (with-redefs [insights/implicit-dimensions
-                  (fn [opts]
-                    (reset! captured-args opts)
-                    [sample-dimension])]
+    (mt/with-dynamic-fn-redefs [insights/implicit-dimensions
+                                (fn [opts]
+                                  (reset! captured-args opts)
+                                  [sample-dimension])]
       (is (= [sample-dimension]
              (usage-metadata/implicit-dimensions {:source-type :table, :source-id 42, :limit 9})))
       (is (= {:source-type :table, :source-id 42, :limit 9}
              @captured-args)))))
 
-(deftest suggested-segments-delegate-to-insights-test
+(deftest ^:parallel suggested-segments-delegate-to-insights-test
   (let [captured-args (atom nil)]
-    (with-redefs [insights/suggested-segments-for-owner
-                  (fn [opts]
-                    (reset! captured-args opts)
-                    [sample-suggested-segment])]
+    (mt/with-dynamic-fn-redefs [insights/suggested-segments-for-owner
+                                (fn [opts]
+                                  (reset! captured-args opts)
+                                  [sample-suggested-segment])]
       (is (= [sample-suggested-segment]
              (usage-metadata/suggested-segments {:source-type :table, :source-id 42, :limit 5})))
       (is (= {:source-type :table, :source-id 42, :limit 5}
              @captured-args)))))
 
-(deftest profile-observations-delegate-to-insights-test
+(deftest ^:parallel profile-observations-delegate-to-insights-test
   (let [captured-args (atom nil)]
-    (with-redefs [insights/profile-observations
-                  (fn [opts]
-                    (reset! captured-args opts)
-                    [sample-profile-observation])]
+    (mt/with-dynamic-fn-redefs [insights/profile-observations
+                                (fn [opts]
+                                  (reset! captured-args opts)
+                                  [sample-profile-observation])]
       (is (= [sample-profile-observation]
              (usage-metadata/profile-observations {:source-type :table, :source-id 42, :limit 4})))
       (is (= {:source-type :table, :source-id 42, :limit 4}

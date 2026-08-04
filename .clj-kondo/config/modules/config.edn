@@ -2571,20 +2571,31 @@
 
   usage-metadata
   {:team "UX West"
-   :api  #{metabase.usage-metadata.init}
+   :api  #{metabase.usage-metadata.candidates metabase.usage-metadata.init}
    :model-imports #{:model/Card
+                    :model/Collection
+                    :model/Database
                     :model/Field
+                    :model/Measure
+                    :model/ModerationReview
                     :model/Query
                     :model/QueryExecution
                     :model/Segment
-                    :model/Table}
+                    :model/Table
+                    :model/ViewLog}
    :uses #{app-db
+           collections
            lib
            lib-be
            models
+           premium-features
            settings
            task
-           util}}
+           util}
+   :model-exports #{:model/UsageMetadataCandidate
+                    :model/UsageMetadataCandidateDismissal
+                    :model/UsageMetadataCandidateMatch
+                    :model/UsageMetadataCandidateSource}}
 
   user-key-value
   {:team "UX West"
@@ -3139,16 +3150,28 @@
   {:team "UX West"
    :api  #{metabase-enterprise.data-studio.api}
    :uses #{api
+           app-db
            collections
            events
+           measures
            models
            permissions
            premium-features
+           request
+           segments
+           usage-metadata
            util}
    :model-imports #{:model/Collection
+                    :model/Database
                     :model/Dimension
                     :model/Field
-                    :model/Table}}
+                    :model/Measure
+                    :model/Segment
+                    :model/Table
+                    :model/UsageMetadataCandidate
+                    :model/UsageMetadataCandidateDismissal
+                    :model/UsageMetadataCandidateMatch
+                    :model/UsageMetadataCandidateSource}}
 
   enterprise/database-replication
   {:team "Cloud"
