@@ -2,10 +2,20 @@
 
 import { schema } from "normalizr";
 
-import { entityTypeForObject } from "metabase/redux/store/entities";
 import { getUniqueFieldId } from "metabase-lib/v1/metadata/utils/fields";
 import { SAVED_QUESTIONS_VIRTUAL_DB_ID } from "metabase-lib/v1/metadata/utils/saved-questions";
 import { generateSchemaId } from "metabase-lib/v1/metadata/utils/schema";
+
+// backend returns model = "card" instead of "question"
+export const entityTypeForModel = (model) => {
+  if (model === "card" || model === "dataset" || model === "metric") {
+    return "questions";
+  }
+  return `${model}s`;
+};
+
+export const entityTypeForObject = (object) =>
+  object ? entityTypeForModel(object.model) : undefined;
 
 export const QuestionSchema = new schema.Entity("questions");
 export const CacheConfigSchema = new schema.Entity("cacheConfigs");

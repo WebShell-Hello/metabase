@@ -204,7 +204,10 @@ const elements = [
   createElement({
     type: "shared",
     name: "schema",
-    pattern: "frontend/src/metabase/schema.js",
+    pattern: [
+      "frontend/src/metabase/schema.js",
+      "frontend/src/metabase/schema.unit.spec.js",
+    ],
     mode: "full",
     enforceSharedTiers: false,
   }),
