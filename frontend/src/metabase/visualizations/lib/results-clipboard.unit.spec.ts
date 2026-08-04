@@ -311,6 +311,90 @@ describe("getResultsClipboardText", () => {
     );
   });
 
+  describe("pivot table display", () => {
+    const PIVOT_CARD = createMockCard({
+      display: "pivot",
+      visualization_settings: {
+        "pivot_table.column_split": {
+          rows: ["CATEGORY"],
+          columns: ["VENDOR"],
+          values: ["COUNT"],
+        },
+        "pivot.show_row_totals": false,
+        "pivot.show_column_totals": false,
+      },
+    });
+
+    const PIVOT_DATA = createMockDatasetData({
+      cols: [
+        createMockColumn({
+          name: "CATEGORY",
+          display_name: "Category",
+          base_type: "type/Text",
+          source: "breakout",
+        }),
+        createMockColumn({
+          name: "VENDOR",
+          display_name: "Vendor",
+          base_type: "type/Text",
+          source: "breakout",
+        }),
+        createMockColumn({
+          name: "COUNT",
+          display_name: "Count",
+          base_type: "type/Integer",
+          source: "aggregation",
+        }),
+        createMockColumn({
+          name: "pivot-grouping",
+          display_name: "pivot-grouping",
+          base_type: "type/Integer",
+        }),
+      ],
+      rows: [
+        ["Doohickey", "Alpha", 10, 0],
+        ["Doohickey", "Beta", 20, 0],
+        ["Gizmo", "Alpha", 30, 0],
+        [null, "Alpha", 40, 1],
+      ],
+    });
+
+    it("serializes the rendered grid when copying pivoted", () => {
+      const { text, rowCount } = getResultsClipboardText({
+        card: PIVOT_CARD,
+        data: PIVOT_DATA,
+        formatted: true,
+        pivoted: true,
+      });
+
+      expect(text).toBe(
+        ["Category\tAlpha\tBeta", "Doohickey\t10\t20", "Gizmo\t30\t"].join(
+          "\n",
+        ),
+      );
+      expect(rowCount).toBe(2);
+    });
+
+    it("serializes flat base rows without the pivot-grouping column when not pivoted", () => {
+      const { text, rowCount } = getResultsClipboardText({
+        card: PIVOT_CARD,
+        data: PIVOT_DATA,
+        formatted: true,
+        pivoted: false,
+      });
+
+      expect(text).toBe(
+        [
+          "Category\tVendor\tCount",
+          "Doohickey\tAlpha\t10",
+          "Doohickey\tBeta\t20",
+          "Gizmo\tAlpha\t30",
+        ].join("\n"),
+      );
+      expect(rowCount).toBe(3);
+    });
+  });
+
   it("serializes all columns for non-table displays", () => {
     const card = createMockCard({ display: "line" });
 

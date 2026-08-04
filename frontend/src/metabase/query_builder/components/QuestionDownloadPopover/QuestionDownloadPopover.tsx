@@ -34,7 +34,10 @@ export type QuestionDownloadPopoverProps = {
 
 export type BaseQuestionDownloadPopoverProps = QuestionDownloadPopoverProps & {
   formatPreference?: FormatPreference;
-  onCopyResults?: (opts: { enableFormatting: boolean }) => Promise<void>;
+  onCopyResults?: (opts: {
+    enableFormatting: boolean;
+    enablePivot: boolean;
+  }) => Promise<void>;
 };
 
 const BaseQuestionDownloadPopover = ({

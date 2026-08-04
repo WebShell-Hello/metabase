@@ -11,6 +11,7 @@ import type { ComputedVisualizationSettings } from "metabase/visualizations/type
 import { findColumnIndexesForColumnSettings } from "metabase-lib/v1/queries/utils/dataset";
 import type {
   Card,
+  DatasetColumn,
   DatasetData,
   RawSeries,
   RowValue,
@@ -20,6 +21,7 @@ interface ResultsClipboardParams {
   card: Card;
   data: DatasetData;
   formatted: boolean;
+  pivoted?: boolean;
   translate?: ContentTranslationFunction;
 }
 
@@ -40,12 +42,21 @@ export function getResultsClipboardText({
   card,
   data,
   formatted,
+  pivoted = false,
   translate = identityTranslate,
 }: ResultsClipboardParams): ResultsClipboardText {
   // The rendered table works on remapping-extracted data (helper columns
   // folded into their source column), so the copy must too.
   const series: RawSeries = [{ card, data: extractRemappedColumns(data) }];
   const settings = getComputedSettingsForSeries(series);
+
+  if (pivoted && card.display === "pivot") {
+    const grid = getPivotGrid(series, settings);
+    if (grid) {
+      return { text: toTsv(grid.lines), rowCount: grid.bodyRowCount };
+    }
+  }
+
   const { cols, rows } = getVisibleTableData(series, settings);
 
   const headers = cols.map((col) =>
@@ -67,11 +78,103 @@ export function getResultsClipboardText({
     return String(formatValue(translate(value), formatOptions[columnIndex]));
   };
 
-  const lines = [headers, ...rows.map((row) => row.map(getCellText))].map(
-    (cells) => cells.map(quoteCell).join("\t"),
-  );
+  const lines = [headers, ...rows.map((row) => row.map(getCellText))];
 
-  return { text: lines.join("\n"), rowCount: rows.length };
+  return { text: toTsv(lines), rowCount: rows.length };
+}
+
+function toTsv(lines: string[][]): string {
+  return lines.map((cells) => cells.map(quoteCell).join("\t")).join("\n");
+}
+
+interface PivotGridItem {
+  depth: number;
+  maxDepthBelow: number;
+  offset: number;
+  value: string | null;
+}
+
+interface MultiLevelPivotResult {
+  topHeaderItems: PivotGridItem[];
+  leftHeaderItems: PivotGridItem[];
+  rowCount: number;
+  columnCount: number;
+  rowIndexes: number[];
+  columnIndexes: number[];
+  valueIndexes: number[];
+  columnsWithoutPivotGroup: DatasetColumn[];
+  getRowSection: (
+    columnIndex: number,
+    rowIndex: number,
+  ) => Pick<PivotGridItem, "value">[];
+}
+
+// Serializes the same grid the pivot table renders: multi-level top and left
+// headers placed by their offset/depth geometry, subtotal and grand-total
+// rows included. Values come out of multiLevelPivot already formatted, so
+// the pivoted copy is always "as displayed".
+function getPivotGrid(
+  series: RawSeries,
+  settings: ComputedVisualizationSettings,
+): { lines: string[][]; bodyRowCount: number } | null {
+  const [{ data }] = series;
+  const pivoted: MultiLevelPivotResult | null = DataGrid.multiLevelPivot(
+    data,
+    settings,
+  );
+  if (!pivoted) {
+    return null;
+  }
+
+  const {
+    topHeaderItems,
+    leftHeaderItems,
+    rowCount,
+    columnCount,
+    rowIndexes,
+    columnIndexes,
+    valueIndexes,
+    columnsWithoutPivotGroup,
+    getRowSection,
+  } = pivoted;
+
+  const topRowCount =
+    columnIndexes.length + (valueIndexes.length > 1 ? 1 : 0) || 1;
+  const leftColumnCount = rowIndexes.length;
+  const bodyColumnCount = columnCount * valueIndexes.length;
+
+  const headerLines = Array.from({ length: topRowCount }, () =>
+    new Array<string>(leftColumnCount + bodyColumnCount).fill(""),
+  );
+  for (const item of topHeaderItems) {
+    const lineIndex = topRowCount - item.maxDepthBelow - 1;
+    headerLines[lineIndex][leftColumnCount + item.offset] = item.value ?? "";
+  }
+  rowIndexes.forEach((columnIndex, position) => {
+    headerLines[topRowCount - 1][position] = getTitleForColumn(
+      columnsWithoutPivotGroup[columnIndex],
+      series,
+      settings,
+    );
+  });
+
+  const bodyLines: string[][] = [];
+  for (let rowIndex = 0; rowIndex < rowCount; rowIndex++) {
+    const line = new Array<string>(leftColumnCount).fill("");
+    for (let columnIndex = 0; columnIndex < columnCount; columnIndex++) {
+      for (const cell of getRowSection(columnIndex, rowIndex)) {
+        line.push(cell.value ?? "");
+      }
+    }
+    bodyLines.push(line);
+  }
+  for (const item of leftHeaderItems) {
+    if (bodyLines[item.offset]) {
+      bodyLines[item.offset][item.depth] = item.value ?? "";
+    }
+  }
+
+  return { lines: [...headerLines, ...bodyLines], bodyRowCount: rowCount };
 }
 
 // Mirrors what the table visualization renders: the classic pivoted layout
@@ -80,7 +183,8 @@ function getVisibleTableData(
   series: RawSeries,
   settings: ComputedVisualizationSettings,
 ): VisibleTableData {
-  const [{ data }] = series;
+  const [{ data: rawData }] = series;
+  const data = flattenPivotGroupedData(rawData);
 
   if (isPivoted(series, settings)) {
     const pivotIndex = data.cols.findIndex(
@@ -113,6 +217,22 @@ function getVisibleTableData(
   return {
     cols: columnIndexes.map((index) => data.cols[index]),
     rows: data.rows.map((row) => columnIndexes.map((index) => row[index])),
+  };
+}
+
+// Pivot query results carry a pivot-grouping column plus extra subtotal
+// rows; a flat copy wants only the base rows, without the grouping column.
+function flattenPivotGroupedData(data: DatasetData): DatasetData {
+  const groupIndex = data.cols.findIndex(DataGrid.isPivotGroupColumn);
+  if (groupIndex < 0) {
+    return data;
+  }
+  return {
+    ...data,
+    cols: data.cols.filter((_col, index) => index !== groupIndex),
+    rows: data.rows
+      .filter((row) => row[groupIndex] === 0)
+      .map((row) => row.filter((_value, index) => index !== groupIndex)),
   };
 }
 

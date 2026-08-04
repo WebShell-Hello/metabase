@@ -16,6 +16,7 @@ interface UseCopyResultsParams {
 
 interface HandleCopyResultsParams {
   enableFormatting: boolean;
+  enablePivot: boolean;
 }
 
 export const useCopyResults = ({
@@ -28,11 +29,12 @@ export const useCopyResults = ({
   const translate = useTranslateContent();
 
   return useAsyncFn(
-    async ({ enableFormatting }: HandleCopyResultsParams) => {
+    async ({ enableFormatting, enablePivot }: HandleCopyResultsParams) => {
       const { text, rowCount } = getResultsClipboardText({
         card: question.card(),
         data: result.data,
         formatted: enableFormatting,
+        pivoted: enablePivot,
         translate,
       });
 

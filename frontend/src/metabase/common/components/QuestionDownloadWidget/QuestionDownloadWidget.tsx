@@ -42,7 +42,10 @@ type QuestionDownloadWidgetProps = {
     enableFormatting: boolean;
     enablePivot: boolean;
   }) => Promise<void>;
-  onCopyResults?: (opts: { enableFormatting: boolean }) => Promise<void>;
+  onCopyResults?: (opts: {
+    enableFormatting: boolean;
+    enablePivot: boolean;
+  }) => Promise<void>;
   disabled?: boolean;
   formatPreference?: FormatPreference;
 } & StackProps;
@@ -177,7 +180,10 @@ export const QuestionDownloadWidget = ({
   const handleCopy = async () => {
     setCopying(true);
 
-    await onCopyResults?.({ enableFormatting: isFormatted });
+    await onCopyResults?.({
+      enableFormatting: isFormatted,
+      enablePivot: isPivoted,
+    });
 
     setCopying(false);
   };

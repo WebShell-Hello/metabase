@@ -272,7 +272,10 @@ describe("QuestionDownloadWidget", () => {
 
     await userEvent.click(screen.getByTestId("copy-results-button"));
 
-    expect(onCopyResults).toHaveBeenCalledWith({ enableFormatting: true });
+    expect(onCopyResults).toHaveBeenCalledWith({
+      enableFormatting: true,
+      enablePivot: false,
+    });
   });
 
   it("should hide the copy button when the png format is selected", async () => {
@@ -291,7 +294,39 @@ describe("QuestionDownloadWidget", () => {
     await userEvent.click(screen.getByLabelText("Keep the data formatted"));
     await userEvent.click(screen.getByTestId("copy-results-button"));
 
-    expect(onCopyResults).toHaveBeenCalledWith({ enableFormatting: false });
+    expect(onCopyResults).toHaveBeenCalledWith({
+      enableFormatting: false,
+      enablePivot: false,
+    });
+  });
+
+  it("should copy the pivoted layout by default for pivot tables", async () => {
+    const { onCopyResults } = setup({
+      card: { ...TEST_CARD, display: "pivot" },
+      withCopy: true,
+    });
+
+    await userEvent.click(screen.getByTestId("copy-results-button"));
+
+    expect(onCopyResults).toHaveBeenCalledWith({
+      enableFormatting: true,
+      enablePivot: true,
+    });
+  });
+
+  it("should copy flat rows when the pivot toggle is off", async () => {
+    const { onCopyResults } = setup({
+      card: { ...TEST_CARD, display: "pivot" },
+      withCopy: true,
+    });
+
+    await userEvent.click(screen.getByLabelText("Keep the data pivoted"));
+    await userEvent.click(screen.getByTestId("copy-results-button"));
+
+    expect(onCopyResults).toHaveBeenCalledWith({
+      enableFormatting: true,
+      enablePivot: false,
+    });
   });
 
   it("should show maximum download size text only for xlsx format when results are truncated", async () => {
