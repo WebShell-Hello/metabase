@@ -3,9 +3,13 @@ import { createAction } from "redux-actions";
 import { userApi } from "metabase/api";
 import { runRtkEndpoint } from "metabase/api/utils/run-rtk-endpoint";
 import { createThunkAction } from "metabase/redux";
-import { getUser } from "metabase/selectors/user";
+import type { State } from "metabase/redux/store";
 import { checkNotNull } from "metabase/utils/types";
-import type { ParameterId, ParameterValueOrArray } from "metabase-types/api";
+import type {
+  ParameterId,
+  ParameterValueOrArray,
+  User,
+} from "metabase-types/api";
 
 export const SET_UI_CONTROLS = "metabase/qb/SET_UI_CONTROLS";
 export const setUIControls = createAction(SET_UI_CONTROLS);
@@ -144,10 +148,13 @@ export const INITIALIZE_QB = "metabase/qb/INITIALIZE_QB";
 export const ZOOM_IN_ROW = "metabase/qb/ZOOM_IN_ROW";
 export const RESET_ROW_ZOOM = "metabase/qb/RESET_ROW_ZOOM";
 
+const selectCurrentUser: (state: State) => { data?: User } =
+  userApi.endpoints.getCurrentUser.select();
+
 export const CLOSE_QB_NEWB_MODAL = "metabase/qb/CLOSE_QB_NEWB_MODAL";
 export const closeQbNewbModal = createThunkAction(CLOSE_QB_NEWB_MODAL, () => {
   return async (dispatch, getState) => {
-    const user = checkNotNull(getUser(getState()));
+    const user = checkNotNull(selectCurrentUser(getState()).data);
     await runRtkEndpoint(
       user.id,
       dispatch,
