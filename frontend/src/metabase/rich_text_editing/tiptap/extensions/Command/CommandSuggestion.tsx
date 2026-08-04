@@ -117,9 +117,11 @@ export const CommandSuggestion = forwardRef<
 
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
+  const { capabilities } = host;
+
   const allCommandSections: CommandSection[] = useMemo(
-    () => getAllCommandSections(isMetabotEnabled, metabotName),
-    [isMetabotEnabled, metabotName],
+    () => getAllCommandSections(isMetabotEnabled, metabotName, capabilities),
+    [isMetabotEnabled, metabotName, capabilities],
   );
 
   const allCommandOptions = useMemo(
@@ -152,7 +154,8 @@ export const CommandSuggestion = forwardRef<
     onSelectItem: setNewQuestionType,
   });
 
-  const areChartsAllowed = !editor.isActive("supportingText");
+  const areChartsAllowed =
+    !editor.isActive("supportingText") && capabilities.canEmbedCharts;
   const canBrowseAll = areChartsAllowed || viewMode === "linkTo";
 
   const canCreateNewQuestion =

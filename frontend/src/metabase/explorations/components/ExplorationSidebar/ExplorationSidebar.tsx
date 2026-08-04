@@ -41,8 +41,10 @@ import {
   ExplorationTreeNode,
 } from "./ExplorationTreeNode";
 import {
+  EXPLORATION_SUMMARY_TREE_ID,
   type ExplorationSidebarTabsInfo,
   type ExplorationTreeNode as ExplorationTreeNodeDataType,
+  type SelectedSidebarEntity,
   flattenTree,
 } from "./utils";
 
@@ -52,9 +54,10 @@ interface ExplorationSidebarProps {
   selectedSidebarTab: ExplorationSidebarTab;
   getSelectedSidebarTabUrl: (tab: ExplorationSidebarTab) => string;
   tree: ITreeNodeItem<ExplorationTreeNodeDataType>[];
-  selectedPageId: ExplorationPageNodeId | null;
-  setSelectedPageId: (pageId: ExplorationPageNodeId) => void;
+  selectedEntity: SelectedSidebarEntity | null;
+  setSelectedEntity: (entity: SelectedSidebarEntity) => void;
   getSelectedPageUrl: (pageId: ExplorationPageNodeId) => string;
+  getSelectedSummaryUrl: () => string;
   shouldScrollSelectionRef: React.MutableRefObject<boolean>;
   isOpen: boolean;
   readPageIds: ReadonlySet<string>;
@@ -70,9 +73,10 @@ export function ExplorationSidebar({
   selectedSidebarTab,
   getSelectedSidebarTabUrl,
   tree,
-  selectedPageId,
-  setSelectedPageId,
+  selectedEntity,
+  setSelectedEntity,
   getSelectedPageUrl,
+  getSelectedSummaryUrl,
   shouldScrollSelectionRef,
   isOpen,
   readPageIds,
@@ -82,9 +86,15 @@ export function ExplorationSidebar({
   onChangeSortOrder,
 }: ExplorationSidebarProps) {
   const dispatch = useDispatch();
+  const selectedTreeId =
+    selectedEntity?.type === "page"
+      ? selectedEntity.id
+      : selectedEntity?.type === "summary"
+        ? EXPLORATION_SUMMARY_TREE_ID
+        : undefined;
   const treeController = useTree({
     data: tree,
-    selectedId: selectedPageId ?? undefined,
+    selectedId: selectedTreeId,
     freezeAutoExpandOnManualToggle: true,
   });
 
@@ -119,17 +129,18 @@ export function ExplorationSidebar({
   // the tree to reveal the selected item. useTree's auto-expand is frozen
   // after a manual chevron toggle, so we bypass it here.
   useEffect(() => {
-    if (shouldScrollSelectionRef.current && selectedPageId) {
+    if (shouldScrollSelectionRef.current && selectedTreeId) {
       setExpandedIds(
         (prev) =>
-          new Set([...prev, ...getInitialExpandedIds(selectedPageId, tree)]),
+          new Set([...prev, ...getInitialExpandedIds(selectedTreeId, tree)]),
       );
     }
-  }, [selectedPageId, shouldScrollSelectionRef, setExpandedIds, tree]);
+  }, [selectedTreeId, shouldScrollSelectionRef, setExpandedIds, tree]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (selectedPageId == null) {
+      // Arrow keys skip the Summary (flattenTree is page-only).
+      if (selectedEntity?.type !== "page") {
         return;
       }
       if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") {
@@ -139,12 +150,12 @@ export function ExplorationSidebar({
         return;
       }
       const direction = event.key === "ArrowRight" ? 1 : -1;
-      const nextItem = getAdjacentById(flatItems, selectedPageId, direction);
-      if (nextItem != null && nextItem.id !== selectedPageId) {
+      const nextItem = getAdjacentById(flatItems, selectedEntity.id, direction);
+      if (nextItem != null && nextItem.id !== selectedEntity.id) {
         if (nextItem.data?.type !== "page") {
           return;
         }
-        setSelectedPageId(nextItem.data.page_id);
+        setSelectedEntity({ type: "page", id: nextItem.data.page_id });
         trackExplorationVisualizationChanged(exploration.id, "keyboard");
         event.preventDefault();
         shouldScrollSelectionRef.current = true;
@@ -164,7 +175,9 @@ export function ExplorationSidebar({
         }
       }
       // if we moved into a different folder, collapse the previous folder
-      const currentItem = flatItems.find((item) => item.id === selectedPageId);
+      const currentItem = flatItems.find(
+        (item) => item.id === selectedEntity.id,
+      );
       if (
         currentItem?.data?.parent_id &&
         currentItem.data.parent_id !== nextItem?.data?.parent_id
@@ -177,8 +190,8 @@ export function ExplorationSidebar({
   }, [
     flatItems,
     tree,
-    selectedPageId,
-    setSelectedPageId,
+    selectedEntity,
+    setSelectedEntity,
     setExpandedIds,
     handlePrefetch,
     collapse,
@@ -193,6 +206,7 @@ export function ExplorationSidebar({
       handlePrefetch,
       shouldScrollSelectionRef,
       getSelectedPageUrl,
+      getSelectedSummaryUrl,
       readPageIds,
     }),
     [
@@ -201,12 +215,18 @@ export function ExplorationSidebar({
       handlePrefetch,
       shouldScrollSelectionRef,
       getSelectedPageUrl,
+      getSelectedSummaryUrl,
       readPageIds,
     ],
   );
 
+  // Exclude the childless Summary node so a tree that only still shows Summary
+  // (all pages hidden) does not falsely report "all items have been hidden".
   const isEmptyDueToHidden =
-    !showHidden && tree.every((node) => !node.children?.length);
+    !showHidden &&
+    tree
+      .filter((node) => node.data?.type !== "document")
+      .every((node) => !node.children?.length);
 
   if (!isOpen) {
     // we still want keyboard shortcuts to work, so the component should still be mounted
