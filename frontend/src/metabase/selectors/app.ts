@@ -1,13 +1,13 @@
 import type { Selector } from "@reduxjs/toolkit";
 import { createSelector } from "@reduxjs/toolkit";
 
+import { getUser } from "metabase/current-user";
 import type { State } from "metabase/redux/store";
 import type { Location } from "metabase/router";
 import {
   getEmbedOptions,
   getIsEmbeddingIframe,
 } from "metabase/selectors/embed";
-import { getUser } from "metabase/selectors/user";
 
 import { getSetting } from "./settings";
 

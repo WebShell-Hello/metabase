@@ -6,13 +6,13 @@ import {
   useListNotificationsQuery,
   useListSubscriptionsQuery,
 } from "metabase/api";
-import type { NotificationListItem } from "metabase/notifications/types";
-import { useDispatch, useSelector } from "metabase/redux";
-import { Outlet } from "metabase/router";
 import {
   canManageSubscriptions as canManageSubscriptionsSelector,
   getUser,
-} from "metabase/selectors/user";
+} from "metabase/current-user";
+import type { NotificationListItem } from "metabase/notifications/types";
+import { useDispatch, useSelector } from "metabase/redux";
+import { Outlet } from "metabase/router";
 import { parseTimestamp } from "metabase/utils/time-dayjs";
 
 import {

@@ -1,10 +1,10 @@
 import dayjs from "dayjs";
 
 import { useSetting, useUserSetting } from "metabase/common/hooks";
+import { getUserIsAdmin } from "metabase/current-user";
 import { PLUGIN_SECURITY_CENTER } from "metabase/plugins";
 import { useSelector } from "metabase/redux";
 import { getIsHosted } from "metabase/selectors/settings";
-import { getUserIsAdmin } from "metabase/selectors/user";
 import { isWithinIframe } from "metabase/utils/iframe";
 
 import { DevModeBanner } from "./DevModeBanner";

@@ -1,6 +1,7 @@
 import type { ConnectedProps } from "react-redux";
 
 import { deletePermanently } from "metabase/archive/actions";
+import { canManageSubscriptions, getUserIsAdmin } from "metabase/current-user";
 import {
   addCardToDashboard,
   addHeadingDashCardToDashboard,
@@ -59,10 +60,6 @@ import {
 import type { State } from "metabase/redux/store";
 import { push } from "metabase/router";
 import { getIsEmbeddingIframe } from "metabase/selectors/embed";
-import {
-  canManageSubscriptions,
-  getUserIsAdmin,
-} from "metabase/selectors/user";
 
 import {
   getClickBehaviorSidebarDashcard,

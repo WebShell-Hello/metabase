@@ -1,6 +1,6 @@
+import { getUser } from "metabase/current-user";
 import { useDispatch, useSelector } from "metabase/redux";
 import { push, useLocation } from "metabase/router";
-import { getUser } from "metabase/selectors/user";
 
 import AccountLayout from "../../components/AccountLayout";
 

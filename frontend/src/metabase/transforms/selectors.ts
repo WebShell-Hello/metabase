@@ -1,13 +1,13 @@
 import { createSelector } from "@reduxjs/toolkit";
 
 import { getPlan } from "metabase/common/utils/plan";
+import { getUser, getUserIsAdmin } from "metabase/current-user";
 import type { State } from "metabase/redux/store";
 import {
   getIsHosted,
   getSetting,
   getTokenFeature,
 } from "metabase/selectors/settings";
-import { getUser, getUserIsAdmin } from "metabase/selectors/user";
 
 export const canAccessTransforms = (state: State): boolean => {
   if (getUserIsAdmin(state)) {

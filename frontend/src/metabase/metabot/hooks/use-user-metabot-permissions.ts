@@ -2,8 +2,8 @@ import { useMemo } from "react";
 
 import { useGetUserMetabotPermissionsQuery } from "metabase/api";
 import { useSetting } from "metabase/common/hooks";
+import { canAccessSettings, getUser } from "metabase/current-user";
 import { useSelector } from "metabase/redux";
-import { canAccessSettings, getUser } from "metabase/selectors/user";
 
 import { useMetabotEnabledEmbeddingAware } from "./use-metabot-embedding-aware-enabled";
 
