@@ -108,6 +108,7 @@ export const QuestionDownloadWidget = ({
   const format = userSelectedFormat ?? initialFormat;
 
   const canConfigurePivoting = canPivotResults(format, question.display());
+  const isPivotQuestion = question.display() === "pivot";
   const [isPivoted, setIsPivoted] = useState(canConfigurePivoting);
   const [isFormatted, setIsFormatted] = useState(true);
 
@@ -205,6 +206,8 @@ export const QuestionDownloadWidget = ({
           isPivotingEnabled={isPivoted}
           canConfigureFormatting={canConfigureFormatting(format)}
           canConfigurePivoting={canConfigurePivoting}
+          reserveFormattingSpace={canDownloadPng}
+          reservePivotSpace={isPivotQuestion}
           onChangeFormat={handleFormatChange}
           onToggleFormatting={() => setIsFormatted((prev) => !prev)}
           onTogglePivoting={() => setIsPivoted((prev) => !prev)}

@@ -162,9 +162,9 @@ describe("QuestionDownloadWidget", () => {
     const { onDownload } = setup({ card: { ...TEST_CARD, display: "line" } });
 
     await userEvent.click(screen.getByLabelText(`.${format}`));
-    expect(
-      screen.queryByLabelText(`Keep the data formatted`),
-    ).not.toBeInTheDocument();
+    // The formatting checkbox stays mounted to reserve its height, but is
+    // hidden because png has no data to format.
+    expect(screen.getByLabelText(`Keep the data formatted`)).not.toBeVisible();
     expect(
       screen.queryByLabelText("Keep the data pivoted"),
     ).not.toBeInTheDocument();
@@ -175,6 +175,30 @@ describe("QuestionDownloadWidget", () => {
       enableFormatting: true,
       enablePivot: false,
     });
+  });
+
+  it("keeps the formatting checkbox mounted but hidden on png so the popover height stays constant", async () => {
+    setup({ card: { ...TEST_CARD, display: "line" } });
+
+    expect(screen.getByLabelText("Keep the data formatted")).toBeVisible();
+
+    await userEvent.click(screen.getByLabelText(".png"));
+
+    expect(
+      screen.getByLabelText("Keep the data formatted"),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Keep the data formatted")).not.toBeVisible();
+  });
+
+  it("keeps the pivot checkbox mounted but hidden on json for pivot questions", async () => {
+    setup({ card: { ...TEST_CARD, display: "pivot" } });
+
+    expect(screen.getByLabelText("Keep the data pivoted")).toBeVisible();
+
+    await userEvent.click(screen.getByLabelText(".json"));
+
+    expect(screen.getByLabelText("Keep the data pivoted")).toBeInTheDocument();
+    expect(screen.getByLabelText("Keep the data pivoted")).not.toBeVisible();
   });
 
   it.each(["csv", "xlsx"])(
