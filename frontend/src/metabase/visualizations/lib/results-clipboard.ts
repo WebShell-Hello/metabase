@@ -1,4 +1,5 @@
 import type { ContentTranslationFunction } from "metabase/content-translation/types";
+import { extractRemappedColumns } from "metabase/visualizations";
 import * as DataGrid from "metabase/visualizations/lib/data_grid";
 import { formatValue } from "metabase/visualizations/lib/formatting";
 import {
@@ -41,7 +42,9 @@ export function getResultsClipboardText({
   formatted,
   translate = identityTranslate,
 }: ResultsClipboardParams): ResultsClipboardText {
-  const series: RawSeries = [{ card, data }];
+  // The rendered table works on remapping-extracted data (helper columns
+  // folded into their source column), so the copy must too.
+  const series: RawSeries = [{ card, data: extractRemappedColumns(data) }];
   const settings = getComputedSettingsForSeries(series);
   const { cols, rows } = getVisibleTableData(series, settings);
 

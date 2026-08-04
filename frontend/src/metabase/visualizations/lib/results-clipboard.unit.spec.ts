@@ -220,6 +220,52 @@ describe("getResultsClipboardText", () => {
     expect(rowCount).toBe(2);
   });
 
+  it("copies remapped columns as displayed, without the helper column", () => {
+    const data = createMockDatasetData({
+      cols: [
+        createMockColumn({
+          name: "PRODUCT_ID",
+          display_name: "Product ID",
+          base_type: "type/Integer",
+          remapped_to: "PRODUCT_NAME",
+        }),
+        createMockColumn({
+          name: "PRODUCT_NAME",
+          display_name: "Product Name",
+          base_type: "type/Text",
+          remapped_from: "PRODUCT_ID",
+        }),
+        TOTAL_COLUMN,
+      ],
+      rows: [
+        [1, "Awesome Bronze Plate", 99.5],
+        [2, "Mediocre Wool Toucan", 42],
+      ],
+    });
+
+    const formatted = getResultsClipboardText({
+      card: TEST_CARD,
+      data,
+      formatted: true,
+    });
+    expect(formatted.text).toBe(
+      [
+        "Product Name\tTotal",
+        "Awesome Bronze Plate\t99.5",
+        "Mediocre Wool Toucan\t42",
+      ].join("\n"),
+    );
+
+    const raw = getResultsClipboardText({
+      card: TEST_CARD,
+      data,
+      formatted: false,
+    });
+    expect(raw.text).toBe(
+      ["Product Name\tTotal", "1\t99.5", "2\t42"].join("\n"),
+    );
+  });
+
   it("follows the auto-pivot default for aggregated questions", () => {
     const card = createMockCard({ display: "table" });
     const data = createMockDatasetData({
