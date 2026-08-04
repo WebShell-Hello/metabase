@@ -364,21 +364,20 @@ describe("QuestionDownloadWidget", () => {
 
     setup({ result: truncatedResult });
 
-    // Initially on csv format - should not show the text
+    // The text stays mounted to reserve its height, but is only visible on
+    // xlsx, where the limit applies.
     expect(
-      screen.queryByText(/maximum download size is 1 million rows/),
-    ).not.toBeInTheDocument();
+      screen.getByText(/maximum download size is 1 million rows/),
+    ).not.toBeVisible();
 
-    // Switch to xlsx format - should show the text
     await userEvent.click(screen.getByLabelText(".xlsx"));
     expect(
       screen.getByText(/maximum download size is 1 million rows/),
-    ).toBeInTheDocument();
+    ).toBeVisible();
 
-    // Switch back to csv format - should hide the text
     await userEvent.click(screen.getByLabelText(".csv"));
     expect(
-      screen.queryByText(/maximum download size is 1 million rows/),
-    ).not.toBeInTheDocument();
+      screen.getByText(/maximum download size is 1 million rows/),
+    ).not.toBeVisible();
   });
 });

@@ -255,11 +255,13 @@ export const QuestionDownloadWidget = ({
               mb="1rem"
             >{t`Your answer has a large number of rows so it could take a while to download.`}</Text>
 
-            {format === "xlsx" && (
-              <Text size="sm" c="text-secondary">
-                {limitedDownloadSizeText}
-              </Text>
-            )}
+            <Text
+              size="sm"
+              c="text-secondary"
+              style={{ visibility: format === "xlsx" ? undefined : "hidden" }}
+            >
+              {limitedDownloadSizeText}
+            </Text>
           </Box>
         )}
         <Group mt="auto" ml="auto" gap="sm">
