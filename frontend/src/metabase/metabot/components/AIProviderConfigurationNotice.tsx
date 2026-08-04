@@ -2,9 +2,9 @@ import { useDisclosure } from "@mantine/hooks";
 import { useCallback } from "react";
 import { jt, t } from "ttag";
 
+import { canAccessSettings } from "metabase/current-user";
 import { useDispatch, useSelector } from "metabase/redux";
 import { dismissUndo } from "metabase/redux/undo";
-import { canAccessSettings } from "metabase/selectors/user";
 import { Anchor, Flex, Text, type TextProps } from "metabase/ui";
 
 import { AIProviderConfigurationModal } from "./AIProviderConfigurationModal";

@@ -1,5 +1,6 @@
 import { createSelector } from "@reduxjs/toolkit";
 
+import { getUser } from "metabase/current-user";
 import {
   getDashboard,
   getDashboardId,
@@ -16,7 +17,6 @@ import {
   getEmbedOptions,
   getIsEmbeddingIframe,
 } from "metabase/selectors/embed";
-import { getUser } from "metabase/selectors/user";
 import * as Urls from "metabase/urls";
 
 export const getRouterPath = (state: State, props: RouterProps) => {

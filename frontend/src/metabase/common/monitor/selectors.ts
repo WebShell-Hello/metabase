@@ -1,10 +1,10 @@
-import type { State } from "metabase/redux/store";
-import { getIsEmbeddingIframe } from "metabase/selectors/embed";
 import {
   getUser,
   getUserIsAdmin,
   getUserIsAnalyst,
-} from "metabase/selectors/user";
+} from "metabase/current-user";
+import type { State } from "metabase/redux/store";
+import { getIsEmbeddingIframe } from "metabase/selectors/embed";
 
 export function canAccessMonitorDiagnostics(state: State) {
   if (getIsEmbeddingIframe(state)) {

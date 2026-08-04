@@ -12,6 +12,7 @@ import {
   getIsSearchVisible,
 } from "metabase/app/selectors";
 import { useInitialCollectionId } from "metabase/common/collections/hooks";
+import { getUser } from "metabase/current-user";
 import {
   getCommentSidebarOpen,
   getSidebarOpen,
@@ -30,7 +31,6 @@ import { closeNavbar, toggleNavbar } from "metabase/redux/app";
 import { push, useLocation, useParams } from "metabase/router";
 import { getDetailViewState, getIsNavbarOpen } from "metabase/selectors/app";
 import { getIsEmbeddingIframe } from "metabase/selectors/embed";
-import { getUser } from "metabase/selectors/user";
 import { modelToUrl } from "metabase/urls";
 import type { SearchResult } from "metabase-types/api";
 

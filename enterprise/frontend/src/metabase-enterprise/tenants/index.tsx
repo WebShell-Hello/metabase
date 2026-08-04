@@ -18,6 +18,7 @@ import {
 import { modalRoute } from "metabase/common/components/ModalRoute";
 import { useSetting } from "metabase/common/hooks/use-setting";
 import { getGroupNameLocalized } from "metabase/common/utils/groups";
+import { getIsTenantUser, getUserIsAdmin } from "metabase/current-user";
 import {
   PLUGIN_ADMIN_PERMISSIONS_TABS,
   PLUGIN_ADMIN_USER_MENU_ROUTES,
@@ -25,7 +26,6 @@ import {
 } from "metabase/plugins";
 import { useSelector } from "metabase/redux";
 import { Route, redirect } from "metabase/router";
-import { getIsTenantUser, getUserIsAdmin } from "metabase/selectors/user";
 import { getApplicationName } from "metabase/selectors/whitelabel";
 import { Box, Text } from "metabase/ui";
 import { useListTenantsQuery } from "metabase-enterprise/api";

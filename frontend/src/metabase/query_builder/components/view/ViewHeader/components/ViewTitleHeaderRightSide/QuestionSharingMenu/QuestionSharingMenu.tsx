@@ -4,6 +4,7 @@ import { t } from "ttag";
 
 import { isInstanceAnalyticsCollection } from "metabase/common/collections/utils";
 import { useSetting } from "metabase/common/hooks";
+import { getUserIsAdmin } from "metabase/current-user";
 import { CopyLinkButton } from "metabase/embedding/components/SharingMenu/ActionButtons/CopyLinkButton";
 import { EmbedButton } from "metabase/embedding/components/SharingMenu/ActionButtons/EmbedButton";
 import { InviteToViewModal } from "metabase/embedding/components/SharingMenu/InviteToViewModal";
@@ -25,7 +26,6 @@ import { trackPublicLinkCopied } from "metabase/embedding/lib/analytics";
 import { MODAL_TYPES } from "metabase/querying/constants";
 import { useDispatch, useSelector } from "metabase/redux";
 import { setUIControls } from "metabase/redux/query-builder";
-import { getUserIsAdmin } from "metabase/selectors/user";
 import { Box, CopyButton, Flex } from "metabase/ui";
 import {
   publicQuestion as getPublicQuestionUrl,

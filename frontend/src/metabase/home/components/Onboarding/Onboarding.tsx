@@ -14,6 +14,7 @@ import { Link } from "metabase/common/components/Link";
 import { OnboardingIllustration } from "metabase/common/components/OnboardingIllustration";
 import { useSetting, useTempStorage } from "metabase/common/hooks";
 import CS from "metabase/css/core/index.css";
+import { getUserIsAdmin } from "metabase/current-user";
 import { getIsXrayEnabled } from "metabase/home/selectors";
 import { useHelpLink } from "metabase/nav/components/AppSwitcher/useHelpLink";
 import { useSelector } from "metabase/redux";
@@ -24,7 +25,6 @@ import {
   getIsPaidPlan,
   getSetting,
 } from "metabase/selectors/settings";
-import { getUserIsAdmin } from "metabase/selectors/user";
 import {
   getApplicationName,
   getShowMetabaseLinks,

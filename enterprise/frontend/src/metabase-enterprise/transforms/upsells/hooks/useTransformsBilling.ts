@@ -1,6 +1,6 @@
+import { getUserIsAdmin } from "metabase/current-user";
 import { getIsHosted } from "metabase/databases/selectors";
 import { useSelector } from "metabase/redux";
-import { getUserIsAdmin } from "metabase/selectors/user";
 import {
   useGetBillingInfoQuery,
   useListAddOnsQuery,
