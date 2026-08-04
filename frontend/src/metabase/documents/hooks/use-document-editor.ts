@@ -39,15 +39,11 @@ import type {
 
 import {
   clearDraftCards,
-  openVizSettingsSidebar,
   setCurrentDocument,
   setHasUnsavedChanges,
+  setSidebarEmbedIndex,
 } from "../documents.slice";
-import {
-  getDraftCards,
-  getHasUnsavedChanges,
-  getSelectedEmbedIndex,
-} from "../selectors";
+import { getDraftCards, getHasUnsavedChanges } from "../selectors";
 
 import { useDocumentState } from "./use-document-state";
 import { useRegisterDocumentMetabotContext } from "./use-register-document-metabot-context";
@@ -104,7 +100,6 @@ export function useDocumentEditor({
 
   const draftCards = useSelector(getDraftCards);
   const hasUnsavedEditorChanges = useSelector(getHasUnsavedChanges);
-  const selectedEmbedIndex = useSelector(getSelectedEmbedIndex);
 
   const [editorInstance, setEditorInstance] = useState<TiptapEditor | null>(
     null,
@@ -408,18 +403,11 @@ export function useDocumentEditor({
 
   const handleQuestionSelect = useCallback(
     (cardId: number | null, embedIndex?: number | null) => {
-      if (
-        cardId !== null &&
-        embedIndex !== null &&
-        embedIndex !== undefined &&
-        embedIndex >= 0 &&
-        selectedEmbedIndex !== null
-      ) {
-        // Only update the selected embed index if the sidebar is already open
-        dispatch(openVizSettingsSidebar({ embedIndex }));
+      if (cardId !== null && embedIndex != null && embedIndex >= 0) {
+        dispatch(setSidebarEmbedIndex(embedIndex));
       }
     },
-    [dispatch, selectedEmbedIndex],
+    [dispatch],
   );
 
   return {
