@@ -1,10 +1,10 @@
 import { type MouseEvent, useState } from "react";
 import { t } from "ttag";
 
-import { useUpdateTransformJobMutation } from "metabase/api";
 import { useMetadataToasts } from "metabase/metadata/hooks";
 import { useDispatch } from "metabase/redux";
 import { push } from "metabase/router";
+import { useUpdateTransformJobMutation } from "metabase/transforms/api/transform-job";
 import { ActionIcon, Icon, Menu } from "metabase/ui";
 import * as Urls from "metabase/urls";
 import type { TransformJob } from "metabase-types/api";
