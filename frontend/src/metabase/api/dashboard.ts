@@ -1,3 +1,4 @@
+import { currentUserApi } from "metabase/current-user";
 import { DashboardSchema, QueryMetadataSchema } from "metabase/schema";
 import type {
   CopyDashboardRequest,
@@ -40,7 +41,6 @@ import {
   provideValidDashboardFilterFieldTags,
   tag,
 } from "./tags";
-import { userApi } from "./user";
 import { hydrateMetadataStore } from "./utils/hydrate-metadata-store";
 import { handleQueryFulfilled } from "./utils/lifecycle";
 
@@ -228,7 +228,7 @@ export const dashboardApi = Api.injectEndpoints({
           handleQueryFulfilled(queryFulfilled, (dashboard) => {
             if (dashboard.archived) {
               dispatch(
-                userApi.util.updateQueryData(
+                currentUserApi.util.updateQueryData(
                   "getCurrentUser",
                   undefined,
                   (draft) => {

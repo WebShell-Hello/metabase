@@ -27,6 +27,7 @@ const SHARED_UTILS_LEVELS = [
   ["shared/plugins"],
   // U5 — app services over the store and registry.
   [
+    "shared/current-user",
     "shared/selectors",
     "shared/content-translation",
     "shared/error-boundary",

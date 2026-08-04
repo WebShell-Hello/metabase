@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 
-import { useUserKeyValue } from "metabase/common/hooks/use-user-key-value";
+import { useUserKeyValue } from "metabase/current-user";
 import { useDispatch } from "metabase/redux";
 import { replace, useLocation } from "metabase/router";
 import type * as Urls from "metabase/urls";
