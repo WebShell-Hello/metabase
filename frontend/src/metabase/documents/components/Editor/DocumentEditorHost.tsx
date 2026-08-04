@@ -1,7 +1,7 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 
-import { useCommentUrl } from "metabase/comments/hooks/use-comment-url";
 import {
+  DEFAULT_EDITOR_CAPABILITIES,
   type EditorHost,
   EditorHostProvider,
 } from "metabase/rich_text_editing/tiptap/EditorHost";
@@ -16,13 +16,17 @@ import {
 } from "../../analytics";
 import {
   createDraftCard,
+  deselectTimelineEvents,
   generateDraftCardId,
   loadMetadataForDocumentCard,
+  openTimelineEventsSidebar,
   openVizSettingsSidebar,
+  selectTimelineEvents,
   updateMentionsCache,
   updateVizSettings,
 } from "../../documents.slice";
 import { useCardData } from "../../hooks/use-card-data";
+import { useDocumentCommentUrl } from "../../hooks/use-document-comment-url";
 import { useDraftCardOperations } from "../../hooks/use-draft-card-operations";
 import { useExternalCardDataLoader } from "../../hooks/use-external-card-data";
 import {
@@ -35,7 +39,11 @@ import {
   getCurrentDocument,
   getHasUnsavedChanges,
   getHoveredChildTargetId,
+  getSelectedEmbedIndex,
+  getSelectedTimelineEventIds,
 } from "../../selectors";
+
+import { DocumentMode } from "./DocumentMode";
 
 /**
  * Concrete {@link EditorHost} that wires the document editor's state, actions,
@@ -43,17 +51,23 @@ import {
  * extensions. Defined at module scope so its identity is stable.
  */
 export const documentEditorHost: EditorHost = {
+  capabilities: DEFAULT_EDITOR_CAPABILITIES,
   selectors: {
     getCurrentDocument,
     getChildTargetId,
     getHoveredChildTargetId,
     getHasUnsavedChanges,
+    getSelectedEmbedIndex,
+    getSelectedTimelineEventIds,
   },
   actions: {
     createDraftCard,
     generateDraftCardId,
     loadMetadataForDocumentCard,
     openVizSettingsSidebar,
+    openTimelineEventsSidebar,
+    selectTimelineEvents,
+    deselectTimelineEvents,
     updateVizSettings,
     updateMentionsCache,
   },
@@ -67,17 +81,25 @@ export const documentEditorHost: EditorHost = {
   navigateToCard: navigateToCardFromDocument,
   useCardData,
   useExternalCardDataLoader,
-  useCommentUrl,
+  useCommentUrl: useDocumentCommentUrl,
   useUnresolvedCommentsCount: useUnresolvedDocumentCommentsCount,
+  useHighlighted: () => null,
+  useVisualizationMode: () => DocumentMode,
   useNodeInViewport,
   useReportPrefetchLoading,
   useDraftCardOperations,
 };
 
 export const DocumentEditorHostProvider = ({
+  hostOverride,
   children,
 }: {
+  hostOverride?: Partial<EditorHost>;
   children: ReactNode;
-}) => (
-  <EditorHostProvider value={documentEditorHost}>{children}</EditorHostProvider>
-);
+}) => {
+  const host = useMemo(
+    () => ({ ...documentEditorHost, ...hostOverride }),
+    [hostOverride],
+  );
+  return <EditorHostProvider value={host}>{children}</EditorHostProvider>;
+};

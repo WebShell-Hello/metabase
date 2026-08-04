@@ -792,9 +792,10 @@ describe("ExplorationTreeNode", () => {
               selectedSidebarTab={selectedSidebarTab}
               getSelectedSidebarTabUrl={getSelectedSidebarTabUrl}
               tree={getTree()}
-              selectedPageId={String(PAGE_ID)}
-              setSelectedPageId={jest.fn()}
+              selectedEntity={{ type: "page", id: String(PAGE_ID) }}
+              setSelectedEntity={jest.fn()}
               getSelectedPageUrl={() => path}
+              getSelectedSummaryUrl={() => path}
               shouldScrollSelectionRef={shouldScrollSelectionRef}
               isOpen
               readPageIds={new Set<string>()}

@@ -2,13 +2,20 @@ import type { Editor } from "@tiptap/react";
 import { createContext, useContext } from "react";
 
 import type { State } from "metabase/redux/store";
+import type {
+  ClickActionsMode,
+  HighlightedObject,
+  QueryClickActionsMode,
+} from "metabase/visualizations/types";
 import type Question from "metabase-lib/v1/Question";
 import type {
   Card,
   Dataset,
   Document,
-  EntityId,
   RawSeries,
+  Series,
+  StoredResultSort,
+  TimelineEvent,
   VisualizationSettings,
 } from "metabase-types/api";
 
@@ -55,6 +62,25 @@ type Selector<T> = (state: State) => T;
  */
 type DispatchableAction = any;
 
+/**
+ * What the surrounding surface lets the editor do. Hosts declare these instead
+ * of exposing a surface enum the editor has to branch on: a restricted surface
+ * (e.g. exploration Summary) flips the relevant flag to false. Adding a new
+ * surface is "provide a host with these flags", not "find every surface check".
+ */
+export interface EditorCapabilities {
+  canEmbedCharts: boolean;
+  canUseMetabot: boolean;
+  canOpenCardInQueryBuilder: boolean;
+}
+
+/** Capabilities for an unrestricted surface (standalone documents, comments, …). */
+export const DEFAULT_EDITOR_CAPABILITIES: EditorCapabilities = {
+  canEmbedCharts: true,
+  canUseMetabot: true,
+  canOpenCardInQueryBuilder: true,
+};
+
 /** Document state read by most extensions, regardless of which are enabled. */
 export interface EditorDocumentHost {
   selectors: {
@@ -70,7 +96,12 @@ export interface EditorCardHost {
     url: string,
     document?: Document | null,
   ) => DispatchableAction;
-  useCardData: (props: { id: number; skip?: boolean }) => UseCardDataResult;
+  useCardData: (props: {
+    id: number;
+    skip?: boolean;
+    storedResultId?: number;
+    storedResultSort?: StoredResultSort;
+  }) => UseCardDataResult;
   useExternalCardDataLoader: (
     cardId: number,
     opts?: { skip?: boolean },
@@ -94,10 +125,20 @@ export interface EditorCardHost {
     openVizSettingsSidebar: (payload: {
       embedIndex: number;
     }) => DispatchableAction;
+    openTimelineEventsSidebar: (payload: {
+      embedIndex: number;
+      focusedEventIds?: number[];
+    }) => DispatchableAction;
+    selectTimelineEvents: (payload: TimelineEvent[]) => DispatchableAction;
+    deselectTimelineEvents: () => DispatchableAction;
     updateVizSettings: (payload: {
       cardId: number;
       settings: VisualizationSettings;
     }) => DispatchableAction;
+  };
+  selectors: {
+    getSelectedEmbedIndex: Selector<number | null>;
+    getSelectedTimelineEventIds: Selector<number[]>;
   };
 }
 
@@ -107,11 +148,20 @@ export interface EditorCommentsHost {
     getChildTargetId: Selector<string | undefined>;
     getHoveredChildTargetId: Selector<string | undefined>;
   };
-  useCommentUrl: (opts: { childTargetId: EntityId | null }) => string;
+  useCommentUrl: (opts: { childTargetId: string | null }) => string;
   useUnresolvedCommentsCount: (
     nodeId: string,
     opts?: { skip?: boolean },
   ) => number;
+  useHighlighted: (
+    childTargetId: string,
+    series: Series | null,
+    hostData?: Record<string, unknown> | null,
+  ) => HighlightedObject | null;
+  useVisualizationMode: (opts: {
+    childTargetId: string;
+    hostData?: Record<string, unknown> | null;
+  }) => ClickActionsMode | QueryClickActionsMode | undefined;
 }
 
 /** Viewport-aware lazy loading: hosts with a scroll container defer
@@ -154,7 +204,9 @@ export type EditorHost = EditorDocumentHost &
   EditorCommentsHost &
   EditorViewportHost &
   EditorMentionsHost &
-  EditorAnalyticsHost;
+  EditorAnalyticsHost & {
+    capabilities: EditorCapabilities;
+  };
 
 const noop = () => undefined;
 
@@ -166,17 +218,23 @@ const noop = () => undefined;
  * provide one.
  */
 export const DEFAULT_EDITOR_HOST: EditorHost = {
+  capabilities: DEFAULT_EDITOR_CAPABILITIES,
   selectors: {
     getCurrentDocument: () => null,
     getChildTargetId: () => undefined,
     getHoveredChildTargetId: () => undefined,
     getHasUnsavedChanges: () => false,
+    getSelectedEmbedIndex: () => null,
+    getSelectedTimelineEventIds: () => [],
   },
   actions: {
     createDraftCard: () => ({ type: "@@editor-host/noop" }),
     generateDraftCardId: () => -1,
     loadMetadataForDocumentCard: () => ({ type: "@@editor-host/noop" }),
     openVizSettingsSidebar: () => ({ type: "@@editor-host/noop" }),
+    openTimelineEventsSidebar: () => ({ type: "@@editor-host/noop" }),
+    selectTimelineEvents: () => ({ type: "@@editor-host/noop" }),
+    deselectTimelineEvents: () => ({ type: "@@editor-host/noop" }),
     updateVizSettings: () => ({ type: "@@editor-host/noop" }),
     updateMentionsCache: () => ({ type: "@@editor-host/noop" }),
   },
@@ -192,6 +250,8 @@ export const DEFAULT_EDITOR_HOST: EditorHost = {
   useExternalCardDataLoader: () => ({ isLoading: false, series: null }),
   useCommentUrl: () => "",
   useUnresolvedCommentsCount: () => 0,
+  useHighlighted: () => null,
+  useVisualizationMode: () => undefined,
   useNodeInViewport: () => ({
     ref: () => undefined,
     isInViewport: true,
