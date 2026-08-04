@@ -16,6 +16,7 @@ import type { ProcessedChatResponse } from "metabase/api/ai-streaming/process-st
 import { metabotApi } from "metabase/api/metabot";
 import { listTag } from "metabase/api/tags";
 import { isEmbeddingSdk } from "metabase/embedding-sdk/config";
+import { metabotConversationApi } from "metabase/metabot/api";
 import { PLUGIN_AUDIT } from "metabase/plugins";
 import { setIsNativeEditorOpen } from "metabase/redux/query-builder";
 import type { Dispatch, State } from "metabase/redux/store";
@@ -902,10 +903,13 @@ export const loadConversation = createAsyncThunk(
     // as we do not want to record it as an aborted response.
 
     const { data: detail, error } = await dispatch(
-      metabotApi.endpoints.getMetabotConversation.initiate(conversationId, {
-        forceRefetch: true,
-        subscribe: false,
-      }),
+      metabotConversationApi.endpoints.getMetabotConversation.initiate(
+        conversationId,
+        {
+          forceRefetch: true,
+          subscribe: false,
+        },
+      ),
     );
 
     if (error || !detail) {
@@ -945,7 +949,7 @@ export const forkConversation = createAsyncThunk(
     { dispatch },
   ) => {
     const conversation = await dispatch(
-      metabotApi.endpoints.forkMetabotConversation.initiate({
+      metabotConversationApi.endpoints.forkMetabotConversation.initiate({
         conversation_id: conversationId,
         message_id: messageId,
       }),
