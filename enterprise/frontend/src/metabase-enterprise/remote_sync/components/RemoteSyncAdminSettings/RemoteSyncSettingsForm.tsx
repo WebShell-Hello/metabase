@@ -18,7 +18,6 @@ import {
 } from "metabase/forms";
 import { PLUGIN_TRANSFORMS } from "metabase/plugins";
 import { useDispatch, useSelector } from "metabase/redux";
-import { getApplicationName } from "metabase/selectors/whitelabel";
 import {
   useGetAdminSettingsDetailsQuery,
   useGetSettingsQuery,
@@ -34,6 +33,7 @@ import {
   Text,
   Tooltip,
 } from "metabase/ui";
+import { getApplicationName } from "metabase/whitelabel";
 import {
   useCreateLibraryMutation,
   useGetLibraryCollectionQuery,

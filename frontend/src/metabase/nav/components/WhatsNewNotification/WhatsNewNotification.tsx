@@ -4,12 +4,12 @@ import { t } from "ttag";
 import { NavbarPromoCard } from "metabase/nav/components/NavbarPromoCard";
 import { useSelector } from "metabase/redux";
 import { getIsEmbeddingIframe } from "metabase/selectors/embed";
-import { getIsWhiteLabeling } from "metabase/selectors/whitelabel";
 import {
   useGetVersionInfoQuery,
   useSetting,
   useUpdateSettingMutation,
 } from "metabase/settings";
+import { getIsWhiteLabeling } from "metabase/whitelabel";
 
 import Sparkles from "./sparkles.svg?component";
 import { getLatestEligibleReleaseNotes } from "./utils";

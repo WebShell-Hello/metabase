@@ -8,9 +8,9 @@ import { FormTextarea } from "metabase/forms/components/FormTextarea";
 import { useMetabotName } from "metabase/metabot/hooks";
 import { getMetabotId } from "metabase/metabot/state";
 import { useSelector } from "metabase/redux";
-import { getApplicationName } from "metabase/selectors/whitelabel";
 import { Button, Group, Modal, Stack, Text } from "metabase/ui";
 import * as Errors from "metabase/utils/errors";
+import { getApplicationName } from "metabase/whitelabel";
 import type { MetabotFeedback, MetabotIssueType } from "metabase-types/api";
 
 import { issueTypeOptions } from "./feedback-issue-types";

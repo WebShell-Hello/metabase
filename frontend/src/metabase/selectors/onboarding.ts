@@ -3,8 +3,8 @@ import dayjs from "dayjs";
 
 import type { State } from "metabase/redux/store";
 import { getIsEmbeddingIframe } from "metabase/selectors/embed";
-import { getIsWhiteLabeling } from "metabase/selectors/whitelabel";
 import { getSetting } from "metabase/settings";
+import { getIsWhiteLabeling } from "metabase/whitelabel";
 
 export const getIsNewInstance = (state: State) => {
   const instanceCreated = getSetting(state, "instance-creation");
