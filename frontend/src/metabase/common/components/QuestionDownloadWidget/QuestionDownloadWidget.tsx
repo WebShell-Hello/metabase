@@ -186,6 +186,8 @@ export const QuestionDownloadWidget = ({
 
     setCopying(true);
 
+    persistExportFormat(format);
+
     try {
       await onCopyResults({
         type: format,

@@ -281,6 +281,15 @@ describe("QuestionDownloadWidget", () => {
 
       await waitFor(() => expect(putCalls()).toHaveLength(2));
     });
+
+    it("persists the format on copy the same way as on download", async () => {
+      setup({ withCopy: true });
+
+      await userEvent.click(screen.getByLabelText(".xlsx"));
+      await userEvent.click(screen.getByTestId("copy-results-button"));
+
+      await waitFor(() => expect(putCalls()).toHaveLength(1));
+    });
   });
 
   it("should not render the copy button without an onCopyResults handler", () => {
