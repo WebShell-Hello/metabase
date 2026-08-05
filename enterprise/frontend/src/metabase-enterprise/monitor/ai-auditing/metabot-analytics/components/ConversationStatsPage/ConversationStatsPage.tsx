@@ -140,8 +140,7 @@ const buildUserQuery = (opts: StatsFilters & ChartDataSources) =>
 const buildIpAddressQuery = (opts: StatsFilters & ChartDataSources) =>
   buildSourceBreakoutQuery({ ...opts, breakoutColumn: "ip_address" });
 
-const labelUnknownIpAddress = (value: unknown) =>
-  value == null ? t`Unknown` : value;
+const labelUnknown = (value: unknown) => (value == null ? t`Unknown` : value);
 
 export function ConversationStatsPage() {
   const location = useLocation();
@@ -358,7 +357,7 @@ export function ConversationStatsPage() {
             titles={ipAddressTitles}
             display="row"
             buildQuery={buildIpAddressQuery}
-            labelMapper={labelUnknownIpAddress}
+            labelMapper={labelUnknown}
             h={500}
           />
         </SimpleGrid>

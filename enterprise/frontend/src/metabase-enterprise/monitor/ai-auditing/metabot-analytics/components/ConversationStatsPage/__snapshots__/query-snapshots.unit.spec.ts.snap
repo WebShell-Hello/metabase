@@ -3,8 +3,9 @@
 exports[`buildGroupBreakoutQuery all filters 1`] = `
 "filters: ["created_at is in the previous 30 days or today", "user_id is 42", "tenant_id is 7", "group_id is not 1", "group_id is 5"]
 joins: ["inner-join v_group_members on user_id = v_group_members.user_id"]
-aggregations: ["sum(prompt_tokens)", "sum(completion_tokens)"]
-breakouts: ["group_name"]"
+aggregations: ["sum(total_tokens)"]
+breakouts: ["group_name", "model"]
+orderBys: ["sum desc"]"
 `;
 
 exports[`buildGroupBreakoutQuery by metric conversations 1`] = `
@@ -26,8 +27,9 @@ orderBys: ["sum desc"]"
 exports[`buildGroupBreakoutQuery by metric tokens 1`] = `
 "filters: ["created_at is in the previous 30 days or today", "group_id is not 1"]
 joins: ["inner-join v_group_members on user_id = v_group_members.user_id"]
-aggregations: ["sum(prompt_tokens)", "sum(completion_tokens)"]
-breakouts: ["group_name"]"
+aggregations: ["sum(total_tokens)"]
+breakouts: ["group_name", "model"]
+orderBys: ["sum desc"]"
 `;
 
 exports[`buildGroupBreakoutQuery excludeAllUsers=false 1`] = `
@@ -41,8 +43,9 @@ orderBys: ["count desc"]"
 exports[`buildSourceBreakoutQuery all filters 1`] = `
 "filters: ["created_at is in the previous 30 days or today", "user_id is 42", "tenant_id is 7", "group_id is 5"]
 joins: ["inner-join v_group_members on user_id = v_group_members.user_id"]
-aggregations: ["sum(prompt_tokens)", "sum(completion_tokens)"]
-breakouts: ["source_name"]"
+aggregations: ["sum(total_tokens)"]
+breakouts: ["source_name", "model"]
+orderBys: ["sum desc"]"
 `;
 
 exports[`buildSourceBreakoutQuery by breakoutColumn ip_address 1`] = `
@@ -82,8 +85,9 @@ orderBys: ["sum desc"]"
 
 exports[`buildSourceBreakoutQuery by metric tokens 1`] = `
 "filters: ["created_at is in the previous 30 days or today"]
-aggregations: ["sum(prompt_tokens)", "sum(completion_tokens)"]
-breakouts: ["source_name"]"
+aggregations: ["sum(total_tokens)"]
+breakouts: ["source_name", "model"]
+orderBys: ["sum desc"]"
 `;
 
 exports[`buildSourceBreakoutQuery single filter dateFilter specific 1`] = `
@@ -118,8 +122,9 @@ orderBys: ["count desc"]"
 exports[`buildTenantBreakoutQuery all filters 1`] = `
 "filters: ["created_at is in the previous 30 days or today", "user_id is 42", "tenant_id is 7", "tenant_id is not empty", "group_id is 5"]
 joins: ["inner-join v_group_members on user_id = v_group_members.user_id"]
-aggregations: ["sum(prompt_tokens)", "sum(completion_tokens)"]
-breakouts: ["tenant_id"]"
+aggregations: ["sum(total_tokens)"]
+breakouts: ["tenant_id", "model"]
+orderBys: ["sum desc"]"
 `;
 
 exports[`buildTenantBreakoutQuery by metric conversations 1`] = `
@@ -138,15 +143,16 @@ orderBys: ["sum desc"]"
 
 exports[`buildTenantBreakoutQuery by metric tokens 1`] = `
 "filters: ["created_at is in the previous 30 days or today", "tenant_id is not empty"]
-aggregations: ["sum(prompt_tokens)", "sum(completion_tokens)"]
-breakouts: ["tenant_id"]"
+aggregations: ["sum(total_tokens)"]
+breakouts: ["tenant_id", "model"]
+orderBys: ["sum desc"]"
 `;
 
 exports[`buildTimeseriesBreakoutQuery all filters 1`] = `
 "filters: ["created_at is in the previous 30 days or today", "user_id is 42", "tenant_id is 7", "group_id is 5"]
 joins: ["inner-join v_group_members on user_id = v_group_members.user_id"]
-aggregations: ["sum(prompt_tokens)", "sum(completion_tokens)"]
-breakouts: ["created_at: Day (bucket: day)"]"
+aggregations: ["sum(total_tokens)"]
+breakouts: ["created_at: Day (bucket: day)", "model"]"
 `;
 
 exports[`buildTimeseriesBreakoutQuery bucket by hour 1`] = `
@@ -169,6 +175,6 @@ breakouts: ["created_at: Day (bucket: day)"]"
 
 exports[`buildTimeseriesBreakoutQuery by metric tokens 1`] = `
 "filters: ["created_at is in the previous 30 days or today"]
-aggregations: ["sum(prompt_tokens)", "sum(completion_tokens)"]
-breakouts: ["created_at: Day (bucket: day)"]"
+aggregations: ["sum(total_tokens)"]
+breakouts: ["created_at: Day (bucket: day)", "model"]"
 `;

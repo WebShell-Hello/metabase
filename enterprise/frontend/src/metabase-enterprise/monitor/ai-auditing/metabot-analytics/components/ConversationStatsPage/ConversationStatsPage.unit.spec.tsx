@@ -119,6 +119,7 @@ const BREAKOUT_VALUES: Record<string, RowValue[]> = {
   profile_name: ["NLQ", "SQL"],
   user_display_name: ["Bobby Tables", "Robert Tableton"],
   ip_address: ["10.0.0.1", "10.0.0.2"],
+  model: ["anthropic/claude-opus-4-8", "openai/gpt-5.4"],
   tenant_id: [BOBBY_TENANT.id, ROBERT_TENANT.id],
   group_name: ["Administrators", "data"],
 };
@@ -139,11 +140,7 @@ function parseStage(body: unknown): RequestStage | null {
   return JSON.parse(body).stages?.[0] ?? null;
 }
 
-function getBreakoutValues(stage: RequestStage): RowValue[] {
-  const [breakout] = stage.breakout ?? [];
-  if (!breakout) {
-    return [];
-  }
+function getBreakoutValues(breakout: FieldRef): RowValue[] {
   const columnName = FIELD_NAME_BY_ID.get(breakout[2]);
   if (columnName === "created_at") {
     return breakout[1]?.["temporal-unit"] === "hour"
@@ -159,27 +156,38 @@ function getBreakoutValues(stage: RequestStage): RowValue[] {
   return values;
 }
 
+function crossProduct(valueLists: RowValue[][]): RowValue[][] {
+  return valueLists.reduce<RowValue[][]>(
+    (acc, values) => acc.flatMap((row) => values.map((v) => [...row, v])),
+    [[]],
+  );
+}
+
 function buildDatasetResponse(body: unknown): Dataset {
   const stage = parseStage(body);
-  const values = stage ? getBreakoutValues(stage) : [];
-  const aggregationNames =
-    (stage?.aggregation ?? []).length > 1 ? ["sum", "sum_2"] : ["count"];
+  const breakouts = stage?.breakout ?? [];
+  const dimensionRows = breakouts.length
+    ? crossProduct(breakouts.map(getBreakoutValues))
+    : [];
 
   return createMockDataset({
     data: createMockDatasetData({
       cols: [
-        createMockColumn({ source: "breakout", name: "dimension" }),
-        ...aggregationNames.map((name) =>
-          createMockColumn({ source: "aggregation", name }),
+        ...breakouts.map((_, index) =>
+          createMockColumn({
+            source: "breakout",
+            name: index === 0 ? "dimension" : `dimension_${index}`,
+          }),
         ),
+        createMockColumn({ source: "aggregation", name: "count" }),
       ],
-      rows: values.map((value, index) => [
-        value,
-        ...aggregationNames.map((_, offset) => (index + 1) * 10 + offset),
+      rows: dimensionRows.map((dimensions, index) => [
+        ...dimensions,
+        (index + 1) * 10,
       ]),
     }),
     database_id: AUDIT_DB_ID,
-    row_count: values.length,
+    row_count: dimensionRows.length,
   });
 }
 
@@ -318,6 +326,61 @@ describe("ConversationStatsPage", () => {
         });
       },
     );
+
+    it("breaks every tokens chart down by the model that spent them", async () => {
+      setup({ initialRoute: `${STATS_PATH}?metric=tokens` });
+
+      await screen.findByText("Tokens by day");
+      const modelFieldId = fieldIdByName("v_ai_usage_log", "model");
+
+      await waitFor(() => {
+        const stages = getDatasetStages();
+        expect(stages.length).toBeGreaterThan(0);
+        for (const stage of stages) {
+          expect(stage.breakout?.map((ref) => ref[2])).toContain(modelFieldId);
+        }
+      });
+    });
+
+    it.each([
+      { tab: "Conversations", route: STATS_PATH },
+      { tab: "Messages", route: `${STATS_PATH}?metric=messages` },
+      { tab: "Tokens", route: `${STATS_PATH}?metric=tokens`, breaksOut: true },
+    ])(
+      "only the $tab tab breaks out by model when it should",
+      async ({ tab, route, breaksOut = false }) => {
+        setup({ initialRoute: route });
+
+        await screen.findByText(`${tab} by day`);
+        const modelFieldId = fieldIdByName(
+          breaksOut ? "v_ai_usage_log" : "v_metabot_conversations",
+          "model",
+        );
+
+        await waitFor(() => {
+          const stages = getDatasetStages();
+          expect(stages.length).toBeGreaterThan(0);
+          for (const stage of stages) {
+            const breakoutFieldIds = stage.breakout?.map((ref) => ref[2]) ?? [];
+            expect(breakoutFieldIds.includes(modelFieldId)).toBe(breaksOut);
+          }
+        });
+      },
+    );
+
+    it("sums total tokens once rather than splitting input from output", async () => {
+      setup({ initialRoute: `${STATS_PATH}?metric=tokens` });
+
+      await screen.findByText("Tokens by day");
+
+      await waitFor(() => {
+        const stages = getDatasetStages();
+        expect(stages.length).toBeGreaterThan(0);
+        for (const stage of stages) {
+          expect(stage.aggregation).toHaveLength(1);
+        }
+      });
+    });
 
     it("buckets the timeseries by hour for a single-day date filter", async () => {
       setup({ initialRoute: `${STATS_PATH}?date=${SINGLE_DAY}` });
