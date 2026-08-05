@@ -13,12 +13,15 @@ import {
 } from "metabase/utils/formatting";
 import { hasHour } from "metabase/utils/formatting/datetime-utils";
 import MetabaseSettings from "metabase/utils/settings";
-import { getVisualization, getVisualizationRaw } from "metabase/visualizations";
 import {
   getDateFormatFromStyle,
   getDateStyleOptionsForUnit,
   getTimeStyleOptions,
 } from "metabase/visualizations/lib/formatting";
+import {
+  getVisualization,
+  getVisualizationRaw,
+} from "metabase/visualizations/lib/registry";
 import { getDeduplicatedTableColumnSettings } from "metabase/visualizations/lib/settings/utils";
 import {
   getDefaultCurrency,
