@@ -2,14 +2,12 @@ import { t } from "ttag";
 import _ from "underscore";
 
 import { color } from "metabase/ui/colors";
+import { trackStackedSeriesEnabled } from "metabase/visualizations/analytics";
+import { dimensionIsNumeric } from "metabase/visualizations/lib/numeric";
 import {
   getMaxDimensionsSupported,
   getMaxMetricsSupported,
-} from "metabase/visualizations";
-import { trackStackedSeriesEnabled } from "metabase/visualizations/analytics";
-import type { ChartSettingEnumToggleProps } from "metabase/visualizations/components/settings/ChartSettingEnumToggle";
-import type { ChartSettingSegmentedControlProps } from "metabase/visualizations/components/settings/ChartSettingSegmentedControl";
-import { dimensionIsNumeric } from "metabase/visualizations/lib/numeric";
+} from "metabase/visualizations/lib/registry";
 import { columnSettings } from "metabase/visualizations/lib/settings/column";
 import { seriesSetting } from "metabase/visualizations/lib/settings/series";
 import { getOptionFromColumn } from "metabase/visualizations/lib/settings/utils";
@@ -55,6 +53,10 @@ import type {
   SeriesSettingDefinition,
   VisualizationSettingsDefinitions,
 } from "metabase/visualizations/types";
+import type {
+  ChartSettingEnumToggleProps,
+  ChartSettingSegmentedControlProps,
+} from "metabase/visualizations/types/widget-props";
 import { getColumnKey } from "metabase-lib/v1/queries/utils/column-key";
 import { isNumeric } from "metabase-lib/v1/types/utils/isa";
 import type { Series, VisualizationDisplay } from "metabase-types/api";

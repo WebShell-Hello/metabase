@@ -45,7 +45,6 @@ import type { VisualizationDisplay } from "metabase-types/api/visualization";
 
 import type { ChartSettingGoalInputProps } from "../components/settings/ChartSettingGoalInput";
 import type { ChartSettingMaxCategoriesProps } from "../components/settings/ChartSettingMaxCategories";
-import type { ChartSettingSegmentedControlProps } from "../components/settings/ChartSettingSegmentedControl";
 import type { ChartSettingSegmentsEditorProps } from "../components/settings/ChartSettingSegmentsEditor";
 import type { ChartSettingSeriesOrderProps } from "../components/settings/ChartSettingSeriesOrder";
 import type { ChartSettingTableColumnsProps } from "../components/settings/ChartSettingTableColumns";
@@ -56,6 +55,7 @@ import type { TreemapGroupsPickerProps } from "../visualizations/TreemapChart/Tr
 
 import type { RemappingHydratedDatasetColumn } from "./columns";
 import type { HoveredObject } from "./hover";
+import type { ChartSettingSegmentedControlProps } from "./widget-props";
 
 export interface Padding {
   top: number;
