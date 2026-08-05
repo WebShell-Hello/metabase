@@ -242,7 +242,7 @@
         system-msg   (messages/build-system-message context profile tools)
         input-parts  (-> (messages/build-message-history context memory)
                          (invert-links @link-registry-atom))
-        llm-opts     (cond-> {}
+        llm-opts     (cond-> {:temperature (:temperature profile)}
                        (:required-tool-call? profile) (assoc :tool-choice "required"))]
     (when *debug-log*
       (debug-log! {:iteration iteration
