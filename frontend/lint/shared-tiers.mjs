@@ -40,11 +40,13 @@ const SHARED_UTILS_LEVELS = [
 ];
 
 const SHARED_PLATFORM_LEVELS = [
-  // P0 — independent peers: chart rendering and database metadata/forms.
+  // P0 — the action execution surface; imports only shared-utils and below.
+  ["shared/actions-execution"],
+  // P1 — independent peers: chart rendering and database metadata/forms.
   ["shared/visualizations", "shared/databases"],
-  // P1 — query editing composes visualizations.
+  // P2 — query editing composes visualizations.
   ["shared/querying"],
-  // P2 — building blocks over querying; mutually independent.
+  // P3 — building blocks over querying; mutually independent.
   [
     "shared/metadata",
     "shared/parameters",
