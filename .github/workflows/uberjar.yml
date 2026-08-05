@@ -4,7 +4,7 @@ name: Build Uberjar
 # or automatically for the listed branches
 
 concurrency:
-  group: uberjar-${{ github.event.inputs.commit || github.event.pull_request.head.sha || github.sha }}
+  group: uberjar-${{ inputs.commit || github.event.inputs.commit || github.event.pull_request.head.sha || github.sha }}
   cancel-in-progress: false
 
 on:
@@ -29,6 +29,10 @@ on:
       commit:
         description: "Optional full-length commit SHA-1 hash"
   workflow_call:
+    inputs:
+      commit:
+        description: "Optional full-length commit SHA-1 hash"
+        type: string
 
 jobs:
   check-existing-artifacts:
@@ -46,7 +50,7 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/fetch-artifact
         with:
-          commit: ${{ github.event.inputs.commit || github.event.pull_request.head.sha || github.sha }}
+          commit: ${{ inputs.commit || github.event.inputs.commit || github.event.pull_request.head.sha || github.sha }}
           edition: ee
           output-name: metabase-ee.jar
 
@@ -55,7 +59,7 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/fetch-artifact
         with:
-          commit: ${{ github.event.inputs.commit || github.event.pull_request.head.sha || github.sha }}
+          commit: ${{ inputs.commit || github.event.inputs.commit || github.event.pull_request.head.sha || github.sha }}
           edition: oss
           output-name: metabase-oss.jar
 
@@ -78,7 +82,7 @@ jobs:
             echo "Skipping build: artifacts exist for this commit hash"
           fi
 
-          echo "should_build=$SHOULD_BUILD" >> $GITHUB_OUTPUT
+          echo "should_build=$SHOULD_BUILD" >> "$GITHUB_OUTPUT"
 
   # if this is on a release branch, we need to check the build requirements
   get-build-requirements:
@@ -135,7 +139,11 @@ jobs:
       - name: Check out the code
         uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.inputs.commit }}
+          # Only override the ref when a commit was asked for explicitly. Left empty, checkout
+          # takes the event's own ref — for `pull_request` that is the merge ref, which is what
+          # the rest of CI expects to be testing. Pinning to head.sha here would quietly change
+          # what every PR build compiles.
+          ref: ${{ inputs.commit || github.event.inputs.commit }}
       - name: Prepare front-end environment
         uses: ./.github/actions/prepare-frontend
         with:
@@ -151,13 +159,16 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
-          name: metabase-bundle-stats-${{ matrix.edition }}-${{ github.event.inputs.commit || github.event.pull_request.head.sha || github.sha }}
+          name: metabase-bundle-stats-${{ matrix.edition }}-${{ inputs.commit || github.event.inputs.commit || github.event.pull_request.head.sha || github.sha }}
           path: target/bundle-stats
           if-no-files-found: warn
       - name: Prepare uberjar artifact
         uses: ./.github/actions/prepare-uberjar-artifact
         with:
           edition: ${{ matrix.edition }}
+          # Same key `check-existing-artifacts` and `check-jar-health` look up, so a build for an
+          # explicitly passed commit uploads where the caller will go looking for it.
+          commit: ${{ inputs.commit || github.event.inputs.commit || github.event.pull_request.head.sha || github.sha }}
 
   check-jar-health:
     runs-on: ${{ vars.DEFAULT_RUNNER_KEY }}
@@ -188,7 +199,7 @@ jobs:
       - name: Retrieve uberjar artifact
         uses: ./.github/actions/fetch-artifact
         with:
-          commit: ${{ github.event.inputs.commit || github.event.pull_request.head.sha || github.sha }}
+          commit: ${{ inputs.commit || github.event.inputs.commit || github.event.pull_request.head.sha || github.sha }}
           edition: ${{ matrix.edition }}
       - name: Verify license files are present in uberjar
         run: |
