@@ -1329,6 +1329,24 @@ The base URL of the Azure resource's OpenAI- or Anthropic-compatible surface, e.
 
 The API key for the Azure resource hosting your models.
 
+### `MB_LLM_AZURE_DEPLOYMENT_NAME`
+
+- Type: string
+- Default: `null`
+- [Configuration file name](./config-file.md): `llm-azure-deployment-name`
+
+The name of the model deployment served by the Azure connection configured from the environment.
+
+Azure's listing endpoint returns the regional catalog rather than your deployments, so there is nothing to discover and the deployment has to be named. Optional: an instance that already names its deployment in `MB_LLM_METABOT_PROVIDER` (`azure/<family>/<deployment>`) keeps working without it, but setting it is what lets the deployment be picked from the model dropdown.
+
+### `MB_LLM_AZURE_MODEL_FAMILY`
+
+- Type: string
+- Default: `null`
+- [Configuration file name](./config-file.md): `llm-azure-model-family`
+
+Whether the Azure deployment configured from the environment serves an `openai` or an `anthropic` model. Defaults to `openai`.
+
 ### `MB_LLM_BEDROCK_ACCESS_KEY_ID`
 
 - Type: string
@@ -1383,7 +1401,7 @@ Maximum tokens for LLM responses.
 - Default: `anthropic/claude-sonnet-4-6`
 - [Configuration file name](./config-file.md): `llm-metabot-provider`
 
-The AI provider and model for Metabot. Format: provider/model-name, e.g. `anthropic/claude-haiku-4-5`, `openai/gpt-5.4`, `openrouter/anthropic/claude-haiku-4.5`.
+The AI provider connection and model for Metabot. Format: connection-key/model-name, e.g. `anthropic/claude-haiku-4-5`, `openai/gpt-5.4`, `openrouter/anthropic/claude-haiku-4.5`. The connection key names an entry in the `llm-providers` setting and defaults to the provider type.
 
 ### `MB_LLM_MISTRAL_API_BASE_URL`
 
@@ -1440,6 +1458,18 @@ The OpenRouter API base URL used for Chat Completions.
 - [Configuration file name](./config-file.md): `llm-openrouter-api-key`
 
 The OpenRouter API Key.
+
+### `MB_LLM_PROVIDERS`
+
+- Type: json
+- Default: `[]`
+- [Configuration file name](./config-file.md): `llm-providers`
+
+JSON array of configured LLM provider connections. Each entry has a `key` (a URL-safe slug identifying the connection), a `type` (the provider type, e.g. `anthropic`), a display `name`, and a `config` map of that provider type's credential fields.
+
+Connections are normally managed from the admin AI settings page. Setting this environment variable puts the whole list under environment control and makes it read-only in the UI.
+
+The single-provider variables (`MB_LLM_ANTHROPIC_API_KEY` and friends) keep working, and each configures one read-only connection whose key is the provider type.
 
 ### `MB_LLM_RATE_LIMIT_PER_IP`
 
