@@ -248,6 +248,7 @@
    :model/NativeQuerySnippet
    (fn [_] (default-timestamped
             {:creator_id (user-id :crowberto)
+             :collection_id (collection/snippets-root-collection-id)
              :entity_id (u/generate-nano-id)
              :name (u.random/random-name)
              :content "1 = 1"}))
@@ -373,6 +374,7 @@
    :model/Transform
    (fn [_]
      {:entity_id (u/generate-nano-id)
+      :collection_id (collection/transforms-root-collection-id)
       :name (str "Test Transform " (u/generate-nano-id))
       :source {:type  "query"
                :query (lib/native-query (data/metadata-provider) "SELECT 1 as num")}
@@ -1183,12 +1185,20 @@
   [& body]
   `(do-with-non-admin-groups-no-collection-perms collection/root-collection (fn [] ~@body)))
 
+(defn root-collection-for-namespace
+  "The collection to strip perms from for `collection-namespace`: the real root row where the namespace has one,
+  otherwise the synthesized placeholder."
+  [collection-namespace]
+  (let [ns-kw (keyword collection-namespace)]
+    (if (contains? collection/namespaces-with-real-roots ns-kw)
+      (t2/select-one :model/Collection :id (collection/root-collection-id ns-kw))
+      (assoc collection/root-collection :namespace (name collection-namespace)))))
+
 (defmacro with-non-admin-groups-no-root-collection-for-namespace-perms
   "Like `with-non-admin-groups-no-root-collection-perms`, but for the Root Collection of a non-default namespace."
   [collection-namespace & body]
   `(do-with-non-admin-groups-no-collection-perms
-    (assoc collection/root-collection
-           :namespace (name ~collection-namespace))
+    (root-collection-for-namespace ~collection-namespace)
     (fn [] ~@body)))
 
 (defmacro with-non-admin-groups-no-collection-perms

@@ -2,7 +2,10 @@ import { useMemo } from "react";
 import { t } from "ttag";
 import * as Yup from "yup";
 
-import { useListCollectionsQuery } from "metabase/api";
+import {
+  useGetRootCollectionQuery,
+  useListCollectionsQuery,
+} from "metabase/api";
 import FormCollectionPicker from "metabase/common/collections/containers/FormCollectionPicker";
 import { LoadingAndErrorWrapper } from "metabase/common/components/LoadingAndErrorWrapper";
 import {
@@ -48,19 +51,25 @@ export interface SnippetFormOwnProps {
 
 interface SnippetLoaderProps {
   snippetCollections: Collection[];
+  rootCollection: Collection;
 }
 type SnippetFormProps = SnippetFormOwnProps & SnippetLoaderProps;
 
 function SnippetFormInner({
   snippet,
   snippetCollections,
+  rootCollection,
   isEditing,
   isDirty: isInitiallyDirty = false,
   onSubmit,
   onArchive,
   onCancel,
 }: SnippetFormProps) {
-  const hasManyCollections = snippetCollections.length > 1;
+  const hasManyCollections = snippetCollections.some(
+    (collection) => !collection.is_root,
+  );
+  const rootCollectionId =
+    typeof rootCollection.id === "number" ? rootCollection.id : null;
 
   const initialValues = useMemo(
     () =>
@@ -68,17 +77,23 @@ function SnippetFormInner({
         {
           ...snippet,
           content: snippet?.content || "",
+          collection_id: snippet?.collection_id ?? rootCollectionId,
         },
         { stripUnknown: true },
       ),
-    [snippet],
+    [snippet, rootCollectionId],
   );
 
   return (
     <FormProvider
       initialValues={initialValues}
       validationSchema={SNIPPET_SCHEMA}
-      onSubmit={onSubmit}
+      onSubmit={(values) =>
+        onSubmit({
+          ...values,
+          collection_id: values.collection_id ?? rootCollectionId,
+        })
+      }
     >
       {({ dirty }) => (
         <Form
@@ -154,15 +169,28 @@ function SnippetFormInner({
 export function SnippetForm(props: SnippetFormOwnProps) {
   const {
     data: snippetCollections,
-    isLoading,
-    error,
+    isLoading: isCollectionsLoading,
+    error: collectionsError,
   } = useListCollectionsQuery({ namespace: "snippets" });
+  const {
+    data: rootCollection,
+    isLoading: isRootLoading,
+    error: rootError,
+  } = useGetRootCollectionQuery({ namespace: "snippets" });
+  const isLoading = isCollectionsLoading || isRootLoading;
+  const error = collectionsError ?? rootError;
+
+  if (isLoading || error != null || rootCollection == null) {
+    return (
+      <LoadingAndErrorWrapper loading={isLoading} error={error} noWrapper />
+    );
+  }
+
   return (
-    <LoadingAndErrorWrapper loading={isLoading} error={error} noWrapper>
-      <SnippetFormInner
-        {...props}
-        snippetCollections={snippetCollections ?? []}
-      />
-    </LoadingAndErrorWrapper>
+    <SnippetFormInner
+      {...props}
+      snippetCollections={snippetCollections ?? []}
+      rootCollection={rootCollection}
+    />
   );
 }

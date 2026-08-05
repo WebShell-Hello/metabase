@@ -172,11 +172,17 @@
                                                           :order-by serdes/stable-storage-order}
                                                    where (sql.helpers/where :or where))))
 
+(def ^:private collection-fk
+  "`collection_id` is NOT NULL as of v64. Exports taken before that carry no collection for snippets that sat at the
+  top level, and those belong in the SQL snippets root."
+  (let [{:keys [import] :as spec} (serdes/fk :model/Collection)]
+    (assoc spec :import #(or (some-> % import) (collection/snippets-root-collection-id)))))
+
 (defmethod serdes/make-spec "NativeQuerySnippet" [_model-name _opts]
   {:copy      [:archived :content :description :entity_id :name]
    :skip      []
    :transform {:created_at    (serdes/date)
-               :collection_id (serdes/fk :model/Collection)
+               :collection_id collection-fk
                :creator_id    (serdes/fk :model/User)
                ;; Normalize on import so template-tag name keys come back as strings (YAML ingest keywordizes
                ;; them).

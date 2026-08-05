@@ -5,6 +5,7 @@ import { t } from "ttag";
 import {
   skipToken,
   useGetCollectionQuery,
+  useGetRootCollectionQuery,
   useListCollectionsTreeQuery,
   useListTransformsQuery,
 } from "metabase/api";
@@ -128,6 +129,12 @@ export const TransformListPage = () => {
   const hasPythonTransformsFeature = useHasTokenFeature("transforms-python");
   const isMeterLocked = useSetting("transforms-meter-locked");
 
+  const {
+    data: rootCollection,
+    error: rootCollectionError,
+    isLoading: isLoadingRootCollection,
+  } = useGetRootCollectionQuery({ namespace: "transforms" });
+
   const { data: targetCollection } = useGetCollectionQuery(
     targetCollectionId
       ? { id: targetCollectionId, namespace: "transforms" }
@@ -150,8 +157,11 @@ export const TransformListPage = () => {
   } = useListTransformsQuery({});
 
   const isLoading =
-    isLoadingCollections || isLoadingTransforms || isLoadingDatabases;
-  const error = collectionsError ?? transformsError;
+    isLoadingCollections ||
+    isLoadingTransforms ||
+    isLoadingDatabases ||
+    isLoadingRootCollection;
+  const error = collectionsError ?? transformsError ?? rootCollectionError;
   const shouldShowPythonTransformsUpsell = useSelector(
     getShouldShowPythonTransformsUpsell,
   );
@@ -160,7 +170,7 @@ export const TransformListPage = () => {
   const getNodeSyncColor = useGetNodeSyncColor();
 
   const treeData = useMemo(() => {
-    const data = buildTreeData(collections, transforms);
+    const data = buildTreeData(collections, transforms, rootCollection?.id);
 
     // It will trigger the upsell modal if the feature isn't enabled.
     const shouldShowPythonLibraryRow =
@@ -182,6 +192,7 @@ export const TransformListPage = () => {
   }, [
     collections,
     hasPythonTransformsFeature,
+    rootCollection?.id,
     shouldShowPythonTransformsUpsell,
     transforms,
     transformsDatabases.length,

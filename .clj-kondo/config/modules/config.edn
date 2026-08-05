@@ -2502,6 +2502,7 @@
            metabase.transforms-rest.api.transform-job
            metabase.transforms-rest.api.transform-tag}
    :uses #{api
+           collections
            models
            request
            transforms
@@ -3484,6 +3485,7 @@
    :uses #{analytics
            api
            app-db
+           collections
            events
            lib
            lib-be
@@ -3645,7 +3647,8 @@
   enterprise/snippet-collections
   {:team "Graphy"
    :api  #{}
-   :uses #{models
+   :uses #{collections
+           models
            native-query-snippets
            permissions
            premium-features

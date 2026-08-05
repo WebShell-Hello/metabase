@@ -11,7 +11,9 @@
   [:or :map ms/PositiveInt])
 
 (mu/defn collection-readwrite-path :- perms.u/PathSchema
-  "Return the permissions path for *readwrite* access for a `collection-or-id`."
+  "Return the permissions path for *readwrite* access for a `collection-or-id`. A namespace whose root is a real
+  collection row gets the ordinary `/collection/<id>/` path for it — only the synthesized placeholder, still used by
+  namespaces without a real root, answers to `/collection/namespace/<ns>/root/`."
   [collection-or-id :- MapOrID]
   (if-not (get collection-or-id :metabase.collections.models.collection.root/is-root?)
     (format "/collection/%d/" (u/the-id collection-or-id))

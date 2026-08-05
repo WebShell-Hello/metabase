@@ -71,7 +71,7 @@
                                      RSO exists with 'delete' status, remove ALL entities of this type
    - :export-scope   - Export scope for query-export-roots:
                        :root-collections - Query root-level remote-synced + namespace collections (Collection)
-                       :root-only        - Query root instances with collection_id = nil (Transform)
+                       :root-only        - Query instances in their namespace's root collection (Transform)
                        :all              - Query all instances (TransformTag, PythonLibrary, NativeQuerySnippet)
                        nil/:derived      - No root query; derived from other models via serdes/descendants
    - :enabled?       - true, or setting keyword (e.g., :remote-sync-transforms, :library-synced).
@@ -283,7 +283,7 @@
                                       :model_collection_id :collection_id}}
     :removal        {:statuses #{"removed" "delete"}  ; no scope-key = global deletion
                      :all-on-setting-disable :remote-sync-transforms}
-    :export-scope   :root-only  ; query for root transforms (collection_id = nil)
+    :export-scope   :root-only  ; query for transforms in the Transforms root collection
     :enabled?       :remote-sync-transforms}
 
    :model/TransformTag
@@ -577,7 +577,8 @@
                                          (keyword? setting-kw) (boolean (setting/get-value-of-type :boolean setting-kw))
                                          :else false)]
                 :when (not setting-enabled?)
-                :let [local-ns-colls (t2/select [:model/Collection :id :entity_id] :namespace ns-name)
+                :let [local-ns-colls (t2/select [:model/Collection :id :entity_id]
+                                                :namespace ns-name :is_root nil)
                       import-eids (get import-ns-collection-entity-ids ns-name #{})
                       ;; Only consider local collections that are NOT in the import (truly local-only)
                       ;; and NOT tracked in RemoteSyncObject
@@ -666,6 +667,12 @@
 
 ;;; ------------------------------------------------ Eligibility Checking ----------------------------------------------
 
+(defn root-collection?
+  "Check if this is a namespace's root collection. Those are created by a migration on every instance, so a remote
+   source neither owns one nor may delete it, and they never take part in sync."
+  [object]
+  (boolean (:is_root object)))
+
 (defn transforms-namespace-collection?
   "Check if this is a transforms-namespace collection."
   [object]
@@ -685,11 +692,12 @@
   "Check if a collection should be synced - either remote-synced, transforms-namespace with setting enabled,
    or snippets-namespace with Library synced."
   [collection]
-  (or (collections/remote-synced-collection? collection)
-      (and (rs-settings/remote-sync-transforms)
-           (transforms-namespace-collection? collection))
-      (and (rs-settings/library-is-remote-synced?)
-           (snippets-namespace-collection? collection))))
+  (and (not (root-collection? collection))
+       (or (collections/remote-synced-collection? collection)
+           (and (rs-settings/remote-sync-transforms)
+                (transforms-namespace-collection? collection))
+           (and (rs-settings/library-is-remote-synced?)
+                (snippets-namespace-collection? collection)))))
 
 (defn all-syncable-collection-ids
   "Returns a vector of all collection IDs that are eligible for remote sync.
@@ -704,9 +712,9 @@
         cat
         [(t2/select-pks-vec :model/Collection :is_remote_synced true)
          (when (rs-settings/remote-sync-transforms)
-           (t2/select-pks-vec :model/Collection :namespace (name collections/transforms-ns)))
+           (t2/select-pks-vec :model/Collection :namespace (name collections/transforms-ns) :is_root nil))
          (when (rs-settings/library-is-remote-synced?)
-           (t2/select-pks-vec :model/Collection :namespace "snippets"))]))
+           (t2/select-pks-vec :model/Collection :namespace "snippets" :is_root nil))]))
 
 (def ^:private max-conflict-names
   "Cap on how many entity names a collection deletion conflict carries, so the payload stays bounded when
@@ -761,26 +769,27 @@
   [{:keys [eligibility]} object]
   (let [collection-type (:collection eligibility)
         collection-id   (:collection_id object)]
-    (case collection-type
-      :remote-synced
-      (boolean (collections/remote-synced-collection? collection-id))
+    (and (not (root-collection? object))
+         (case collection-type
+           :remote-synced
+           (boolean (collections/remote-synced-collection? collection-id))
 
-      :transforms-namespace
-      (and (rs-settings/remote-sync-transforms)
-           (transforms-namespace-collection? object))
+           :transforms-namespace
+           (and (rs-settings/remote-sync-transforms)
+                (transforms-namespace-collection? object))
 
-      :snippets-namespace
-      (and (rs-settings/library-is-remote-synced?)
-           (snippets-namespace-collection? object))
+           :snippets-namespace
+           (and (rs-settings/library-is-remote-synced?)
+                (snippets-namespace-collection? object))
 
-      :any
-      (or (collections/remote-synced-collection? (or collection-id object))
-          (and (rs-settings/remote-sync-transforms)
-               (transforms-namespace-collection? object))
-          (and (rs-settings/library-is-remote-synced?)
-               (snippets-namespace-collection? object)))
+           :any
+           (or (collections/remote-synced-collection? (or collection-id object))
+               (and (rs-settings/remote-sync-transforms)
+                    (transforms-namespace-collection? object))
+               (and (rs-settings/library-is-remote-synced?)
+                    (snippets-namespace-collection? object)))
 
-      false)))
+           false))))
 
 (defmethod check-eligibility :published-table
   [_ {:keys [is_published collection_id]}]
@@ -1176,6 +1185,7 @@
                          {:where [:and
                                   [:= :namespace (name collections/transforms-ns)]
                                   [:= :location "/"]
+                                  [:= :is_root nil]
                                   [:not :archived]]}))
      (when (rs-settings/library-is-remote-synced?)
        (t2/select-fn-set (juxt (constantly "Collection") :id)
@@ -1183,6 +1193,7 @@
                          {:where [:and
                                   [:= :namespace "snippets"]
                                   [:= :location "/"]
+                                  [:= :is_root nil]
                                   [:not :archived]]})))
     :derived
     nil))
@@ -1194,7 +1205,7 @@
       (case export-scope
         :root-only
         (apply t2/select-fn-set (juxt (constantly model-type) :id) model-key
-               :collection_id nil
+               :collection_id (collections/transforms-root-collection-id)
                (into [] cat conditions))
         :all
         (apply t2/select-fn-set (juxt (constantly model-type) :id) model-key

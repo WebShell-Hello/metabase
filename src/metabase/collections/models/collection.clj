@@ -105,6 +105,35 @@
     []
     (assoc (get-trash) :name (deferred-tru "Trash"))))
 
+(def ^{:arglists '([collection-namespace])} root-collection-id
+  "The (memoized) ID of `collection-namespace`'s root collection — the real row holding content that isn't filed
+  under a collection of its own. Not to be confused with [[root-collection]], the placeholder record the API still
+  hands the frontend. Root rows sit at `location = \"/\"` beside the other top-level collections of their namespace
+  rather than above them, so listings of the top level filter them out.
+
+  `memoize-for-application-db` keys on the arguments alongside the app db, so once worktrees give each worktree its
+  own roots this can take a worktree id and each one caches separately."
+  (mdb/memoize-for-application-db
+   (fn [collection-namespace]
+     (u/prog1 (t2/select-one-pk :model/Collection :is_root true :namespace collection-namespace)
+       (when-not <>
+         (throw (ex-info "Fatal error: root collection is missing"
+                         {:namespace collection-namespace})))))))
+
+(def namespaces-with-real-roots
+  "Namespaces whose top level is a real `is_root` collection row rather than the synthesized placeholder."
+  #{transforms-ns snippets-ns})
+
+(defn transforms-root-collection-id
+  "The ID of the `transforms` namespace's root collection."
+  []
+  (root-collection-id transforms-ns))
+
+(defn snippets-root-collection-id
+  "The ID of the `snippets` namespace's root collection."
+  []
+  (root-collection-id snippets-ns))
+
 (def shared-tenant-ns
   "Namespace for shared tenant collections"
   :shared-tenant-collection)
@@ -303,7 +332,10 @@
     (assoc :name (tru "Data"))
 
     (and (is-library-metrics-collection? collection) (library-root-collection? collection))
-    (assoc :name (tru "Metrics"))))
+    (assoc :name (tru "Metrics"))
+
+    (:is_root collection)
+    (assoc :name (:name (collection.root/root-collection-with-ui-details (:namespace collection))))))
 
 (t2/define-after-select :model/Collection [collection]
   (maybe-localize-system-collection-name collection))
@@ -1818,9 +1850,13 @@
   [{:keys [location id], collection-namespace :namespace, :as collection}]
   (when-not (or (is-personal-collection-or-descendant-of-one? collection)
                 (is-trash-or-descendant? collection))
-    (let [parent-collection-id (location-path->parent-id location)]
-      (copy-collection-permissions! (or parent-collection-id (assoc root-collection :namespace collection-namespace))
-                                    [id]))))
+    (let [parent-collection-id (location-path->parent-id location)
+          ns-kw                 (keyword collection-namespace)
+          ;; a namespace whose root is a real row holds its grants on that row, not on the placeholder's path
+          root                  (if (contains? namespaces-with-real-roots ns-kw)
+                                  (root-collection-id ns-kw)
+                                  (assoc root-collection :namespace collection-namespace))]
+      (copy-collection-permissions! (or parent-collection-id root) [id]))))
 
 (t2/define-after-insert :model/Collection
   [collection]
@@ -1956,6 +1992,9 @@
     (api/check
      (not (is-trash? collection-before-updates))
      [400 "You cannot modify the Trash Collection."])
+    (api/check
+     (not (contains? collection-updates :is_root))
+     [400 "You cannot change whether a Collection is a root Collection."])
     ;; VARIOUS CHECKS BEFORE DOING ANYTHING:
     ;; (1) if this is a personal Collection, check that the 'propsed' changes are allowed
     (when (or (:personal_owner_id collection-before-updates)
@@ -2004,6 +2043,8 @@
   ;; This should never happen, but just to make sure...
   (when (= (u/the-id collection) (trash-collection-id))
     (throw (ex-info "Fatal error: the trash collection cannot be trashed" {})))
+  (when (:is_root collection)
+    (throw (ex-info "Fatal error: a namespace's root collection cannot be deleted" {})))
   ;; delete all collection children
   (t2/delete! :model/Collection :location (children-location collection))
   (let [affected-collection-ids (cons (u/the-id collection) (collection->descendant-ids collection))
@@ -2035,7 +2076,8 @@
 (defmethod mi/perms-objects-set :model/Collection
   [collection-or-id read-or-write]
   (let [collection (if (integer? collection-or-id)
-                     (t2/select-one [:model/Collection :id :namespace] :id (collection-or-id))
+                     (or (t2/select-one [:model/Collection :id :namespace :is_root] :id collection-or-id)
+                         collection-or-id)
                      collection-or-id)]
     (if (and (= (u/qualified-name (:namespace collection)) "snippets")
              (not (premium-features/enable-snippet-collections?)))
@@ -2043,8 +2085,8 @@
       ;; This is not entirely accurate as you need to be a superuser to modify a collection itself (e.g., changing its
       ;; name) but if you have write perms you can add/remove cards
       #{(case read-or-write
-          :read  (perms/collection-read-path collection-or-id)
-          :write (perms/collection-readwrite-path collection-or-id))})))
+          :read  (perms/collection-read-path collection)
+          :write (perms/collection-readwrite-path collection))})))
 
 (def instance-analytics-collection-type
   "The value of the `:type` field for the `instance-analytics` Collection created in [[metabase-enterprise.audit-app.audit]]"
@@ -2060,6 +2102,7 @@
        [:not= (maybe-alias :type) [:inline trash-collection-type]]]]
      [:or [:= (maybe-alias :namespace) nil]
       [:not= (maybe-alias :namespace) [:inline "analytics"]]]
+     [:= (maybe-alias :is_root) nil]
      [:not (maybe-alias :is_sample)]]))
 
 (defmethod serdes/extract-query "Collection" [_model {:keys [collection-set where skip-archived]}]
@@ -2174,6 +2217,7 @@
           :description
           :entity_id
           :is_remote_synced
+          :is_root
           :is_sample
           :name
           :namespace

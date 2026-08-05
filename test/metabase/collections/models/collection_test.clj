@@ -3294,3 +3294,22 @@
         (let [descendants (serdes/descendants "Collection" (:id coll) {:skip-archived false})]
           (is (contains? descendants ["Table" (:id active-table)]))
           (is (contains? descendants ["Table" (:id archived-table)])))))))
+
+(deftest root-collection-is-immutable-test
+  (let [root-id (collection/transforms-root-collection-id)]
+    (testing "the root collection cannot be deleted"
+      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"root collection cannot be deleted"
+                            (t2/delete! :model/Collection :id root-id)))
+      (is (t2/exists? :model/Collection :id root-id)))
+    (testing "an update cannot promote another collection to a root"
+      (mt/with-temp [:model/Collection {collection-id :id} {:namespace :transforms}]
+        (is (thrown-with-msg? clojure.lang.ExceptionInfo #"cannot change whether a Collection is a root"
+                              (t2/update! :model/Collection collection-id {:is_root true})))))
+    (testing "nor demote the root"
+      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"cannot change whether a Collection is a root"
+                            (t2/update! :model/Collection root-id {:is_root nil})))
+      (is (true? (t2/select-one-fn :is_root :model/Collection :id root-id))))
+    (testing "the root is otherwise an ordinary collection, so deserializing over it works"
+      (is (some? (t2/update! :model/Collection root-id {:description "From an import"})))
+      (is (= "From an import"
+             (t2/select-one-fn :description :model/Collection :id root-id))))))

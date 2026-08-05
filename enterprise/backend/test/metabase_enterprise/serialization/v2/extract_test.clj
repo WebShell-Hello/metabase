@@ -12,6 +12,7 @@
    [metabase-enterprise.serialization.v2.round-trip-test :as round-trip-test]
    [metabase.actions.models :as action]
    [metabase.audit-app.core :as audit]
+   [metabase.collections.models.collection :as collection]
    [metabase.core.core :as mbc]
    [metabase.lib-be.core :as lib-be]
    [metabase.lib.core :as lib]
@@ -100,13 +101,13 @@
           (is (not (contains? ser :id)))))
       (testing "overall extraction returns the expected set"
         (testing "no user specified"
-          (is (= #{coll-eid child-eid}
+          (is (= (into #{coll-eid child-eid} (ts/root-collection-entity-ids))
                  (ids-by-model "Collection" (extract/extract nil)))))
         (testing "valid user specified"
-          (is (= #{coll-eid child-eid pc-eid}
+          (is (= (into #{coll-eid child-eid pc-eid} (ts/root-collection-entity-ids))
                  (ids-by-model "Collection" (extract/extract {:user-id mark-id})))))
         (testing "invalid user specified"
-          (is (= #{coll-eid child-eid}
+          (is (= (into #{coll-eid child-eid} (ts/root-collection-entity-ids))
                  (ids-by-model "Collection" (extract/extract {:user-id 218921})))))))))
 
 #_{:clj-kondo/ignore [:metabase/i-like-making-cams-eyes-bleed-with-horrifically-long-tests]}
@@ -475,11 +476,11 @@
                       (into [])
                       (map :name)))))
         (testing "unowned collections and the personal one with a user"
-          (is (= #{coll-eid mark-coll-eid}
+          (is (= (into #{coll-eid mark-coll-eid} (ts/root-collection-entity-ids))
                  (->> {:collection-set (#'extract/collection-set-for-user mark-id)}
                       (serdes/extract-all "Collection")
                       (ids-by-model "Collection"))))
-          (is (= #{coll-eid dave-coll-eid}
+          (is (= (into #{coll-eid dave-coll-eid} (ts/root-collection-entity-ids))
                  (->> {:collection-set (#'extract/collection-set-for-user dave-id)}
                       (serdes/extract-all "Collection")
                       (ids-by-model "Collection"))))))
@@ -616,7 +617,6 @@
                                                                          :creator_id    ann-id}
                        :model/NativeQuerySnippet {s2-id  :id
                                                   s2-eid :entity_id}    {:name          "Snippet 2"
-                                                                         :collection_id nil
                                                                          :creator_id    ann-id}
                        :model/Card               {card-id :id}          {:name          "Card using Snippet 1"
                                                                          :creator_id    ann-id
@@ -648,19 +648,22 @@
             (testing "and will bring collection to extraction"
               (is (= {["Collection" coll-id] {"NativeQuerySnippet" s1-id}}
                      (serdes/required "NativeQuerySnippet" s1-id))))))
-        (testing "or can be outside collections"
-          (let [ser (serdes/extract-one "NativeQuerySnippet" {} (t2/select-one :model/NativeQuerySnippet :id s2-id))]
+        (testing "or can live in the root collection"
+          (let [root-eid (t2/select-one-fn :entity_id :model/Collection
+                                           :id (collection/snippets-root-collection-id))
+                ser      (serdes/extract-one "NativeQuerySnippet" {} (t2/select-one :model/NativeQuerySnippet :id s2-id))]
             (is (malli= [:map
                          [:serdes/meta [:= [{:model "NativeQuerySnippet"
                                              :id    s2-eid
                                              :label "snippet_2"}]]]
                          [:creator_id  [:= "ann@heart.band"]]
                          [:created_at  :string]
-                         [:collection_id {:optional true} :nil]]
+                         [:collection_id [:= root-eid]]]
                         ser))
             (is (not (contains? ser :id)))
-            (testing "and has no deps"
-              (is (empty? (serdes/deserialization-dependencies ser))))))
+            (testing "and depends on the root collection, which resolves locally on import"
+              (is (= [[{:model "Collection" :id root-eid}]]
+                     (serdes/deserialization-dependencies ser))))))
         (testing "Snippet collection is exported when snippet is exported as a card dep (#51901)"
           (is (= {["Collection" coll2-id]      nil
                   ["Card" card-id]             {"Collection" coll2-id}
@@ -1704,7 +1707,7 @@
         (is (some? (audit/default-custom-reports-collection))))
       (let [ser (extract/extract {:no-settings   true
                                   :no-data-model true})]
-        (is (= #{} (ids-by-model "Collection" ser)))))))
+        (is (= (ts/root-collection-entity-ids) (ids-by-model "Collection" ser)))))))
 
 (deftest skip-h2-databases-test
   (testing "H2 databases must not be extracted because import rejects them (see GHY-3633)"

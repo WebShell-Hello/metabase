@@ -35,7 +35,7 @@ export type Transform = {
   source: TransformSource;
   source_type: TransformType;
   target: TransformTarget;
-  collection_id: CollectionId | null;
+  collection_id: CollectionId;
   created_at: string;
   updated_at: string;
   source_readable: boolean;
@@ -294,7 +294,7 @@ export type CreateTransformRequest = {
   source: DraftTransformSource;
   target: TransformTarget;
   tag_ids?: TransformTagId[];
-  collection_id?: number | null;
+  collection_id?: CollectionId | null;
   owner_user_id?: UserId | null;
   owner_email?: string | null;
 };
@@ -306,7 +306,7 @@ export type UpdateTransformRequest = {
   source?: TransformSource;
   target?: TransformTarget;
   tag_ids?: TransformTagId[];
-  collection_id?: number | null;
+  collection_id?: CollectionId | null;
   owner_user_id?: UserId | null;
   owner_email?: string | null;
 };

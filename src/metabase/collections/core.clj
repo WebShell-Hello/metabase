@@ -31,7 +31,11 @@
   non-remote-synced-dependencies
   remote-synced-collection
   remote-synced-collection?
+  root-collection-id
   shared-tenant-collection?
-  transforms-ns]
+  snippets-ns
+  snippets-root-collection-id
+  transforms-ns
+  transforms-root-collection-id]
  [metabase.collections.util
   annotate-dashboards])

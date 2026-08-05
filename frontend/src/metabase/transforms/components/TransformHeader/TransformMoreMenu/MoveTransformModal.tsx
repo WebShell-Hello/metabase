@@ -1,7 +1,10 @@
 import { useCallback, useMemo } from "react";
 import { c } from "ttag";
 
-import { useUpdateTransformMutation } from "metabase/api";
+import {
+  useGetRootCollectionQuery,
+  useUpdateTransformMutation,
+} from "metabase/api";
 import { canonicalCollectionId } from "metabase/common/collections/utils";
 import type {
   EntityPickerOptions,
@@ -34,27 +37,36 @@ export function MoveTransformModal({
   onClose,
 }: MoveTransformModalProps) {
   const [updateTransform] = useUpdateTransformMutation();
+  const { data: rootCollection, isLoading } = useGetRootCollectionQuery({
+    namespace: "transforms",
+  });
 
   const handleChange = useCallback(
     async ({ id }: OmniPickerItem) => {
-      const collectionId = canonicalCollectionId(id);
       await updateTransform({
         id: transform.id,
-        collection_id: collectionId,
+        collection_id: canonicalCollectionId(id) ?? rootCollection?.id,
       }).unwrap();
       onMove();
     },
-    [transform.id, updateTransform, onMove],
+    [transform.id, updateTransform, onMove, rootCollection?.id],
   );
 
   const pickerValue: OmniPickerValue = useMemo(
     () => ({
-      id: transform.collection_id ?? "root",
+      id:
+        transform.collection_id === rootCollection?.id
+          ? "root"
+          : transform.collection_id,
       model: "collection",
       namespace: "transforms",
     }),
-    [transform.collection_id],
+    [transform.collection_id, rootCollection?.id],
   );
+
+  if (isLoading) {
+    return null;
+  }
 
   return (
     <CollectionPickerModal

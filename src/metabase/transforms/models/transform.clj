@@ -467,6 +467,12 @@
                      (fn [strategy]
                        (m/update-existing strategy :checkpoint-filter-field-id f))))
 
+(def ^:private collection-fk
+  "`collection_id` is NOT NULL as of v64. Exports taken before that carry no collection for transforms that sat at
+  the top level, and those belong in the Transforms root."
+  (let [{:keys [import] :as spec} (serdes/fk :model/Collection)]
+    (assoc spec :import #(or (some-> % import) (collection/transforms-root-collection-id)))))
+
 (defmethod serdes/make-spec "Transform"
   [_model-name opts]
   {:copy      [:name :description :entity_id :owner_email]
@@ -474,7 +480,7 @@
    :transform {:created_at         (serdes/date)
                :creator_id         (serdes/fk :model/User)
                :owner_user_id      (serdes/fk :model/User)
-               :collection_id      (serdes/fk :model/Collection)
+               :collection_id      collection-fk
                :source_database_id (serdes/fk :model/Database)
                :source             {:export-with-context
                                     (fn [{:keys [source_database_id]} _k source]
