@@ -141,7 +141,7 @@ describe("CreateOrEditQuestionAlertModal", () => {
     ).toBeInTheDocument();
   });
 
-  it("should show daily and 8am as default schedule settings", async () => {
+  it("should show daily schedule with no time selected by default", async () => {
     setup({
       isAdmin: true,
       isEmailSetup: true,
@@ -151,13 +151,38 @@ describe("CreateOrEditQuestionAlertModal", () => {
       expect(screen.getByText("New alert")).toBeInTheDocument();
     });
 
-    // Find the schedule type select (showing "daily")
     const scheduleTypeSelect = screen.getByTestId("select-frequency");
     expect(scheduleTypeSelect).toHaveValue("daily");
 
-    // Find the time selector (showing "8:00")
     const timeSelector = screen.getByTestId("select-time");
-    expect(timeSelector).toHaveValue("8:00");
+    expect(timeSelector).toHaveValue("");
+    expect(timeSelector).toHaveAttribute("placeholder", "HH:MM");
+    expect(screen.queryByTestId("select-am-pm")).not.toBeInTheDocument();
+
+    expect(screen.getByRole("button", { name: /done/i })).toBeDisabled();
+  });
+
+  it("should not require a time for schedule types without a time of day", async () => {
+    setup({
+      isAdmin: true,
+      isEmailSetup: true,
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("New alert")).toBeInTheDocument();
+    });
+
+    expect(screen.getByRole("button", { name: /done/i })).toBeDisabled();
+
+    await userEvent.click(screen.getByTestId("select-frequency"));
+    await userEvent.click(screen.getByRole("option", { name: /hourly/i }));
+
+    expect(screen.getByRole("button", { name: /done/i })).toBeEnabled();
+
+    await userEvent.click(screen.getByTestId("select-frequency"));
+    await userEvent.click(screen.getByRole("option", { name: /daily/i }));
+
+    expect(screen.getByRole("button", { name: /done/i })).toBeDisabled();
   });
 
   it("should show the editing alert data when in edit mode", async () => {
@@ -269,13 +294,16 @@ describe("CreateOrEditQuestionAlertModal", () => {
     const scheduleTypeSelect = screen.getByTestId("select-frequency");
     expect(scheduleTypeSelect).toHaveValue("daily");
 
-    // Change time from default 9:00 to 8:00
+    expect(screen.getByRole("button", { name: /done/i })).toBeDisabled();
+
+    // Explicitly select 8:00 as the alert time
     const timeSelector = screen.getByTestId("select-time");
     await userEvent.click(timeSelector);
     const option8am = screen.getByRole("option", { name: /8:00/i });
     await userEvent.click(option8am);
 
     const saveButton = screen.getByRole("button", { name: /done/i });
+    expect(saveButton).toBeEnabled();
     await userEvent.click(saveButton);
 
     // Verify the API was called with the correct cron schedule for 8am

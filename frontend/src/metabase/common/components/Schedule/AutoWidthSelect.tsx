@@ -9,7 +9,7 @@ import type { FontStyle } from "metabase/utils/measure-text";
 import { getLongestSelectLabel, measureTextWidthSafely } from "./utils";
 
 /** A Select that is automatically sized to fit its largest option name */
-export const AutoWidthSelect = <Value extends string>({
+export const AutoWidthSelect = <Value extends string | null>({
   style,
   value,
   ...props

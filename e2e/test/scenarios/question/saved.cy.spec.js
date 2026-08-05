@@ -643,6 +643,7 @@ describe(
       H.addNotificationHandlerChannel(secondWebhookName, {
         hasNoChannelsAdded: true,
       });
+      H.selectAlertScheduleTime();
       H.modal().button("Done").click();
 
       cy.findByLabelText("Move, trash, and more…").click();

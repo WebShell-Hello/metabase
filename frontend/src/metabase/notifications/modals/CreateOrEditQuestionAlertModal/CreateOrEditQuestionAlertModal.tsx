@@ -10,6 +10,7 @@ import {
   useSendUnsavedNotificationMutation,
   useUpdateNotificationMutation,
 } from "metabase/api";
+import { cronToScheduleSettings } from "metabase/common/components/Schedule/cron";
 import CS from "metabase/css/core/index.css";
 import { isEmbeddingSdk } from "metabase/embedding-sdk/config";
 import {
@@ -48,6 +49,7 @@ import type {
   NotificationCardSendCondition,
   NotificationCronSubscription,
   NotificationHandler,
+  ScheduleSettings,
   ScheduleType,
   UpdateAlertNotificationRequest,
   UserId,
@@ -94,6 +96,12 @@ const ALERT_SCHEDULE_OPTIONS: ScheduleType[] = [
   "cron",
 ];
 
+const TIME_BASED_SCHEDULE_TYPES: ScheduleType[] = [
+  "daily",
+  "weekly",
+  "monthly",
+];
+
 type CreateOrEditQuestionAlertModalProps = {
   onClose: () => void;
   question: Question;
@@ -133,6 +141,7 @@ export const CreateOrEditQuestionAlertModal = ({
   const [notification, setNotification] = useState<
     CreateAlertNotificationRequest | UpdateAlertNotificationRequest | null
   >(null);
+  const [isTimeSelected, setIsTimeSelected] = useState(!!editingNotification);
 
   const questionId = question.id();
   const isEditMode = !!editingNotification;
@@ -261,9 +270,16 @@ export const CreateOrEditQuestionAlertModal = ({
     : hasConfiguredEmailOrSlackChannel; // webhooks are available only for users with "Settings access" permission - WRK-63
 
   const handleScheduleChange = useCallback(
-    (updatedSubscription: NotificationCronSubscription) => {
+    (
+      updatedSubscription: NotificationCronSubscription,
+      updatedField?: keyof ScheduleSettings,
+    ) => {
       if (!subscription) {
         return;
+      }
+
+      if (updatedField === "schedule_hour") {
+        setIsTimeSelected(true);
       }
 
       setNotification({
@@ -287,7 +303,16 @@ export const CreateOrEditQuestionAlertModal = ({
     return null;
   }
 
-  const isValid = alertIsValid(notification, channelSpec);
+  const scheduleType = cronToScheduleSettings(
+    subscription.cron_schedule,
+    subscription.ui_display_type === "cron/raw",
+  )?.schedule_type;
+  const requiresTimeSelection =
+    !!scheduleType && TIME_BASED_SCHEDULE_TYPES.includes(scheduleType);
+
+  const isValid =
+    alertIsValid(notification, channelSpec) &&
+    (isTimeSelected || !requiresTimeSelection);
   const hasChanges = !isEqual(editingNotification, notification);
   const hasError = errorCreating || errorUpdating;
 
@@ -363,6 +388,7 @@ export const CreateOrEditQuestionAlertModal = ({
           <NotificationSchedule
             subscription={subscription}
             scheduleOptions={ALERT_SCHEDULE_OPTIONS}
+            isTimeSelected={isTimeSelected}
             onScheduleChange={handleScheduleChange}
           />
         </AlertModalSettingsBlock>

@@ -29,12 +29,17 @@ import { NotificationScheduleWarning } from "./NotificationScheduleWarning";
 export interface NotificationScheduleProps {
   subscription?: NotificationCronSubscription;
   scheduleOptions: ScheduleType[];
-  onScheduleChange: (subscription: NotificationCronSubscription) => void;
+  isTimeSelected?: boolean;
+  onScheduleChange: (
+    subscription: NotificationCronSubscription,
+    updatedField?: keyof ScheduleSettings,
+  ) => void;
 }
 
 export const NotificationSchedule = ({
   subscription,
   scheduleOptions,
+  isTimeSelected = true,
   onScheduleChange,
   ...boxProps
 }: NotificationScheduleProps & BoxProps & HTMLAttributes<HTMLDivElement>) => {
@@ -75,6 +80,10 @@ export const NotificationSchedule = ({
         );
       }
 
+      if (!isTimeSelected) {
+        return null;
+      }
+
       const scheduleDescription =
         formatNotificationScheduleDescription(schedule);
       if (!scheduleDescription) {
@@ -91,17 +100,26 @@ export const NotificationSchedule = ({
         </Text>
       );
     };
-  }, [actionText, applicationName, timezone]);
+  }, [actionText, applicationName, timezone, isTimeSelected]);
 
   const handleScheduleChange = useCallback(
-    (newCronString: string, newSchedule: ScheduleSettings) => {
+    (
+      newCronString: string,
+      newSchedule: ScheduleSettings,
+      updatedField?: keyof ScheduleSettings,
+    ) => {
       if (subscription) {
-        onScheduleChange({
-          ...subscription,
-          cron_schedule: newCronString,
-          ui_display_type:
-            newSchedule.schedule_type === "cron" ? "cron/raw" : "cron/builder",
-        });
+        onScheduleChange(
+          {
+            ...subscription,
+            cron_schedule: newCronString,
+            ui_display_type:
+              newSchedule.schedule_type === "cron"
+                ? "cron/raw"
+                : "cron/builder",
+          },
+          updatedField,
+        );
       }
     },
     [subscription, onScheduleChange],
@@ -114,6 +132,7 @@ export const NotificationSchedule = ({
           verb={c("A verb in the imperative mood").t`Check`}
           cronString={cronString}
           scheduleOptions={scheduleOptions}
+          isTimeSelected={isTimeSelected}
           minutesOnHourPicker
           isCustomSchedule={subscription?.ui_display_type === "cron/raw"}
           renderScheduleDescription={renderScheduleDescription}

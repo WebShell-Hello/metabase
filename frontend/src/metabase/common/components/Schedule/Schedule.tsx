@@ -35,10 +35,12 @@ export interface ScheduleProps {
   onScheduleChange: (
     nextCronString: string,
     nextSchedule: ScheduleSettings,
+    updatedField?: keyof ScheduleSettings,
   ) => void;
   timezone?: string;
   verb?: string;
   minutesOnHourPicker?: boolean;
+  isTimeSelected?: boolean;
   labelAlignment?: "compact" | "left";
   layout?: "vertical" | "horizontal";
   isCustomSchedule?: boolean;
@@ -56,6 +58,7 @@ export const Schedule = ({
   verb,
   minutesOnHourPicker,
   onScheduleChange,
+  isTimeSelected = true,
   labelAlignment = "compact",
   layout = "vertical",
   isCustomSchedule,
@@ -108,7 +111,7 @@ export const Schedule = ({
       }
 
       const newCronString = scheduleSettingsToCron(newSchedule);
-      onScheduleChange(newCronString, newSchedule);
+      onScheduleChange(newCronString, newSchedule, updatedField);
     },
     [initialCronString, onScheduleChange, schedule],
   );
@@ -160,6 +163,7 @@ export const Schedule = ({
         schedule_hour={schedule_hour}
         updateSchedule={updateSchedule}
         timezone={timezone}
+        isTimeSelected={isTimeSelected}
       />
     );
 
@@ -273,6 +277,7 @@ export const Schedule = ({
     verb,
     internalCronString,
     onScheduleChange,
+    isTimeSelected,
   ]);
 
   const scheduleDescription = useMemo(() => {

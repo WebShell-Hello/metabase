@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { t } from "ttag";
+import { c, t } from "ttag";
 
 import { useSelector } from "metabase/redux";
 import { getApplicationName } from "metabase/selectors/whitelabel";
@@ -91,10 +91,12 @@ export const SelectTime = ({
   schedule_hour,
   updateSchedule,
   timezone,
+  isTimeSelected = true,
 }: {
   schedule_hour: ScheduleSettings["schedule_hour"];
   updateSchedule: UpdateSchedule;
   timezone?: string | null;
+  isTimeSelected?: boolean;
 }) => {
   const { amAndPM } = getScheduleStrings();
   const isClock12Hour = !has24HourModeSetting();
@@ -109,7 +111,9 @@ export const SelectTime = ({
     : hourIn24HourFormat;
   const amPm = hourIn24HourFormat >= 12 ? 1 : 0;
   const hourIndex = isClock12Hour && hour === 12 ? 0 : hour;
-  const value = hourIndex === 0 && isClock12Hour ? "12" : hourIndex.toString();
+  const selectedValue =
+    hourIndex === 0 && isClock12Hour ? "12" : hourIndex.toString();
+  const value = isTimeSelected ? selectedValue : null;
   const timeSelectLabel = useMemo(() => getScheduleComponentLabel("time"), []);
   const amPmControlLabel = useMemo(() => getScheduleComponentLabel("amPm"), []);
   const applicationName = useSelector(getApplicationName);
@@ -119,8 +123,13 @@ export const SelectTime = ({
       {/* Select the hour */}
       <AutoWidthSelect
         value={value}
+        placeholder={c("Placeholder of a time picker with no time chosen yet")
+          .t`HH:MM`}
         data={getHours()}
-        onChange={(value: string) => {
+        onChange={(value: string | null) => {
+          if (value === null) {
+            return;
+          }
           const num = Number(value);
           updateSchedule(
             "schedule_hour",
@@ -132,7 +141,7 @@ export const SelectTime = ({
       />
       {/* Choose between AM and PM */}
       <Group gap="sm">
-        {isClock12Hour && (
+        {isClock12Hour && isTimeSelected && (
           <SegmentedControl
             lh="1rem"
             radius="sm"

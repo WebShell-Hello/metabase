@@ -23,7 +23,7 @@ export const combineConsecutiveStrings = (arr: ReactNode[]) => {
 };
 
 export const getLongestSelectLabel = (
-  data: SelectProps["data"] | { value: string }[] = [],
+  data: SelectProps<string | null>["data"] | { value: string }[] = [],
   fontFamily?: string,
 ): string => {
   const width = (str: string) =>

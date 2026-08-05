@@ -38,6 +38,7 @@ describe("scenarios > alert > email_alert", { tags: "@external" }, () => {
       cy.findByText("Slack").should("not.exist");
     });
 
+    H.selectAlertScheduleTime();
     cy.button("Done").click();
 
     cy.wait("@saveAlert").then(({ response: { body } }) => {
@@ -69,6 +70,7 @@ describe("scenarios > alert > email_alert", { tags: "@external" }, () => {
 
     H.removeNotificationHandlerChannel("Email");
 
+    H.selectAlertScheduleTime();
     H.modal().within(() => {
       cy.button("Done").click();
     });
@@ -104,6 +106,7 @@ describe("scenarios > alert > email_alert", { tags: "@external" }, () => {
       .click();
     H.popover().findByText("#work").click();
 
+    H.selectAlertScheduleTime();
     H.modal().within(() => {
       cy.button("Done").click();
     });
@@ -225,6 +228,7 @@ function saveAlert() {
 
   cy.findByLabelText("Move, duplicate, and more…").click();
   H.popover().findByText("Create an alert").click();
+  H.selectAlertScheduleTime();
   H.modal().button("Done").click();
 }
 
