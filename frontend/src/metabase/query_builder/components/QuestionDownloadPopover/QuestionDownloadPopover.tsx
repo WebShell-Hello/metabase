@@ -21,7 +21,7 @@ import {
 import type { Dataset } from "metabase-types/api";
 
 import S from "./QuestionDownloadPopover.module.css";
-import { useCopyResults } from "./use-copy-results";
+import { type CopyResultsOpts, useCopyResults } from "./use-copy-results";
 
 export type { FormatPreference };
 
@@ -34,10 +34,7 @@ export type QuestionDownloadPopoverProps = {
 
 export type BaseQuestionDownloadPopoverProps = QuestionDownloadPopoverProps & {
   formatPreference?: FormatPreference;
-  onCopyResults?: (opts: {
-    enableFormatting: boolean;
-    enablePivot: boolean;
-  }) => Promise<void>;
+  onCopyResults?: (opts: CopyResultsOpts) => Promise<boolean>;
 };
 
 const BaseQuestionDownloadPopover = ({
@@ -94,9 +91,11 @@ const BaseQuestionDownloadPopover = ({
           onCopyResults={
             onCopyResults &&
             (async (opts) => {
-              await onCopyResults(opts);
+              const copied = await onCopyResults(opts);
 
-              setIsPopoverOpen(false);
+              if (copied) {
+                setIsPopoverOpen(false);
+              }
             })
           }
         />
@@ -108,7 +107,7 @@ const BaseQuestionDownloadPopover = ({
 export const QuestionDownloadPopover = (
   props: QuestionDownloadPopoverProps,
 ) => {
-  const [, handleCopyResults] = useCopyResults({
+  const handleCopyResults = useCopyResults({
     question: props.question,
     result: props.result,
   });

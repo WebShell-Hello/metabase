@@ -9,7 +9,10 @@ import {
 import _ from "underscore";
 
 import type { CellId, DataGridSelection, ScrollToDestinations } from "../types";
-import { formatCellValueForCopy } from "../utils/formatting";
+import {
+  formatCellValueForCopy,
+  serializeDelimited,
+} from "../utils/formatting";
 
 const noopHandlers: DataGridSelection["handlers"] = {
   handleCellMouseDown: _.noop,
@@ -544,54 +547,47 @@ const getCellValues = (
 
   if (columnIds.length !== headerRow.length) {
     // Couldn't retrieve all headers: copy the data only
-    return sortedSelectedRows
+    const dataRows = sortedSelectedRows
       .map((row) => {
         try {
-          const selectedCells = rowGroups[row.id];
-          const cellValues = extractRowCellValues(
-            row,
-            selectedCells,
-            useRawValues,
-          );
-          return cellValues.join("\t");
+          return extractRowCellValues(row, rowGroups[row.id], useRawValues);
         } catch (error) {
           console.warn(`Error processing row ${row.id}:`, error);
-          return "";
+          return [];
         }
       })
-      .filter((rowText) => rowText.length > 0)
-      .join("\n");
+      .filter((cells) => cells.length > 0);
+
+    return serializeDelimited(dataRows, "\t");
   }
 
   const dataRows = sortedSelectedRows
     .map((row) => {
       try {
         const cellByColumnId = row._getAllCellsByColumnId();
-        return columnIds
-          .map((columnId) => {
-            if (
-              cellByColumnId[columnId] &&
-              rowGroups[row.id].some((cellId) => cellId.columnId === columnId)
-            ) {
-              return extractCellValue(
-                row.index,
-                cellByColumnId[columnId],
-                useRawValues,
-              );
-            }
+        return columnIds.map((columnId) => {
+          if (
+            cellByColumnId[columnId] &&
+            rowGroups[row.id].some((cellId) => cellId.columnId === columnId)
+          ) {
+            return extractCellValue(
+              row.index,
+              cellByColumnId[columnId],
+              useRawValues,
+            );
+          }
 
-            return "";
-          })
-          .join("\t");
+          return "";
+        });
       } catch (error) {
         console.warn(`Error processing row ${row.id}:`, error);
-        return "";
+        return [];
       }
     })
-    .filter((rowText) => rowText.length > 0);
+    .filter((cells) => cells.length > 0);
 
   // Combine headers and data
-  return [headerRow.join("\t"), ...dataRows].join("\n");
+  return serializeDelimited([headerRow, ...dataRows], "\t");
 };
 
 const canSelectCell = (cell: Cell<any, any>) => {

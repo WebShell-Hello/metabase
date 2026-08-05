@@ -162,8 +162,6 @@ describe("QuestionDownloadWidget", () => {
     const { onDownload } = setup({ card: { ...TEST_CARD, display: "line" } });
 
     await userEvent.click(screen.getByLabelText(`.${format}`));
-    // The formatting checkbox stays mounted to reserve its height, but is
-    // hidden because png has no data to format.
     expect(screen.getByLabelText(`Keep the data formatted`)).not.toBeVisible();
     expect(
       screen.queryByLabelText("Keep the data pivoted"),
@@ -297,6 +295,20 @@ describe("QuestionDownloadWidget", () => {
     await userEvent.click(screen.getByTestId("copy-results-button"));
 
     expect(onCopyResults).toHaveBeenCalledWith({
+      type: "csv",
+      enableFormatting: true,
+      enablePivot: false,
+    });
+  });
+
+  it("should pass the selected format to the copy handler", async () => {
+    const { onCopyResults } = setup({ withCopy: true });
+
+    await userEvent.click(screen.getByLabelText(".xlsx"));
+    await userEvent.click(screen.getByTestId("copy-results-button"));
+
+    expect(onCopyResults).toHaveBeenCalledWith({
+      type: "xlsx",
       enableFormatting: true,
       enablePivot: false,
     });
@@ -319,6 +331,7 @@ describe("QuestionDownloadWidget", () => {
     await userEvent.click(screen.getByTestId("copy-results-button"));
 
     expect(onCopyResults).toHaveBeenCalledWith({
+      type: "csv",
       enableFormatting: false,
       enablePivot: false,
     });
@@ -333,6 +346,7 @@ describe("QuestionDownloadWidget", () => {
     await userEvent.click(screen.getByTestId("copy-results-button"));
 
     expect(onCopyResults).toHaveBeenCalledWith({
+      type: "csv",
       enableFormatting: true,
       enablePivot: true,
     });
@@ -348,6 +362,7 @@ describe("QuestionDownloadWidget", () => {
     await userEvent.click(screen.getByTestId("copy-results-button"));
 
     expect(onCopyResults).toHaveBeenCalledWith({
+      type: "csv",
       enableFormatting: true,
       enablePivot: false,
     });
@@ -364,8 +379,6 @@ describe("QuestionDownloadWidget", () => {
 
     setup({ result: truncatedResult });
 
-    // The text stays mounted to reserve its height, but is only visible on
-    // xlsx, where the limit applies.
     expect(
       screen.getByText(/maximum download size is 1 million rows/),
     ).not.toBeVisible();

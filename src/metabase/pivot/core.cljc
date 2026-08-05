@@ -501,7 +501,7 @@
 (defn- format-values
   [values value-formatters]
   (if values
-    (map (fn [value formatter] {:value (formatter value)}) values value-formatters)
+    (map (fn [value formatter] {:value (formatter value) :rawValue value}) values value-formatters)
     (repeat (count value-formatters) {:value nil})))
 
 (defn- sort-by-indexed

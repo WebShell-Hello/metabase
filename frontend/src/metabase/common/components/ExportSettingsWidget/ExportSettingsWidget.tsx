@@ -15,11 +15,6 @@ interface ExportSettingsWidgetProps {
   isPivotingEnabled: boolean;
   canConfigurePivoting?: boolean;
   canConfigureFormatting?: boolean;
-  /**
-   * Keep the formatting / pivoting checkboxes mounted (but hidden) for the
-   * formats that don't offer them, so the popover height stays constant when
-   * switching format instead of jumping as controls appear and disappear.
-   */
   reserveFormattingSpace?: boolean;
   reservePivotSpace?: boolean;
   onChangeFormat: (format: ExportFormat) => void;

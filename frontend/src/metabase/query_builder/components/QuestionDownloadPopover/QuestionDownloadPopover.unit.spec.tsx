@@ -34,6 +34,38 @@ const TEST_CARD = createMockCard({
 
 const TEST_RESULT = createMockDataset();
 
+const COPY_RESULT = createMockDataset({
+  data: {
+    cols: [
+      createMockColumn({
+        name: "NAME",
+        display_name: "Name",
+        base_type: "type/Text",
+      }),
+      createMockColumn({
+        name: "TOTAL",
+        display_name: "Total",
+        base_type: "type/Float",
+      }),
+    ],
+    rows: [["Widget", 10.5]],
+  },
+});
+
+// jsdom has no ClipboardItem; a stub that keeps its input is enough
+class FakeClipboardItem {
+  constructor(readonly parts: Record<string, Blob>) {}
+}
+
+// jsdom's Blob has no .text()
+const readBlob = (blob: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(blob);
+  });
+
 interface SetupOpts {
   card?: Card;
   result?: Dataset;
@@ -69,39 +101,43 @@ describe("QuestionDownloadPopover", () => {
     ).toBeInTheDocument();
   });
 
-  it("should copy results to the clipboard as tab-separated values", async () => {
-    const writeText = jest.fn().mockResolvedValue(undefined);
-    Object.assign(navigator, { clipboard: { writeText } });
+  it("should copy text and html flavors in the selected format and close on success", async () => {
+    const write = jest.fn().mockResolvedValue(undefined);
+    Object.assign(window, { ClipboardItem: FakeClipboardItem });
+    Object.assign(navigator, { clipboard: { write } });
 
-    setup({
-      result: createMockDataset({
-        data: {
-          cols: [
-            createMockColumn({
-              name: "NAME",
-              display_name: "Name",
-              base_type: "type/Text",
-            }),
-            createMockColumn({
-              name: "TOTAL",
-              display_name: "Total",
-              base_type: "type/Float",
-            }),
-          ],
-          rows: [["Widget", 10.5]],
-        },
-      }),
-    });
+    setup({ result: COPY_RESULT });
 
     await userEvent.click(getIcon("download"));
     await userEvent.click(await screen.findByTestId("copy-results-button"));
 
-    expect(writeText).toHaveBeenCalledWith("Name\tTotal\nWidget\t10.5");
+    expect(write).toHaveBeenCalledTimes(1);
+    const item: FakeClipboardItem = write.mock.calls[0][0][0];
+    expect(await readBlob(item.parts["text/plain"])).toBe(
+      "Name,Total\nWidget,10.5",
+    );
+    expect(await readBlob(item.parts["text/html"])).toBe(
+      "<table><tbody><tr><td>Name</td><td>Total</td></tr><tr><td>Widget</td><td>10.5</td></tr></tbody></table>",
+    );
 
     await waitFor(() => {
       expect(
         screen.queryByTestId("copy-results-button"),
       ).not.toBeInTheDocument();
     });
+  });
+
+  it("should stay open when the copy fails", async () => {
+    const write = jest.fn().mockRejectedValue(new Error("denied"));
+    Object.assign(window, { ClipboardItem: FakeClipboardItem });
+    Object.assign(navigator, { clipboard: { write } });
+
+    setup({ result: COPY_RESULT });
+
+    await userEvent.click(getIcon("download"));
+    await userEvent.click(await screen.findByTestId("copy-results-button"));
+
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("copy-results-button")).toBeInTheDocument();
   });
 });

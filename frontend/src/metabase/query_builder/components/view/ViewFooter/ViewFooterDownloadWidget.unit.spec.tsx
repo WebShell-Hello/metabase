@@ -10,6 +10,7 @@ import {
   createMockState,
 } from "metabase/redux/store/mocks";
 import { registerVisualizations } from "metabase/visualizations/register";
+import type { Card, Dataset } from "metabase-types/api";
 import {
   createMockCard,
   createMockColumn,
@@ -74,17 +75,33 @@ const PIVOT_RESULT = createMockDataset({
   },
 });
 
-const setup = ({ isShowingRawTable }: { isShowingRawTable: boolean }) => {
+const LINE_CARD = createMockCard({
+  display: "line",
+  dataset_query: createMockStructuredDatasetQuery({
+    database: SAMPLE_DB_ID,
+    query: { "source-table": ORDERS_ID },
+  }),
+});
+
+const setup = ({
+  isShowingRawTable,
+  card = PIVOT_CARD,
+  result = PIVOT_RESULT,
+}: {
+  isShowingRawTable: boolean;
+  card?: Card;
+  result?: Dataset;
+}) => {
   const writeText = jest.fn().mockResolvedValue(undefined);
   Object.assign(navigator, { clipboard: { writeText } });
 
   const state = createMockState({
-    entities: createMockEntitiesState({ questions: [PIVOT_CARD] }),
+    entities: createMockEntitiesState({ questions: [card] }),
     settings: mockSettings({ "enable-pivoted-exports": true }),
     qb: createMockQueryBuilderState({
-      card: PIVOT_CARD,
-      lastRunCard: PIVOT_CARD,
-      queryResults: [PIVOT_RESULT],
+      card,
+      lastRunCard: card,
+      queryResults: [result],
       uiControls: createMockQueryBuilderUIControlsState({ isShowingRawTable }),
     }),
   });
@@ -123,12 +140,31 @@ describe("ViewFooterDownloadWidget", () => {
 
     await userEvent.click(screen.getByTestId("copy-results-button"));
 
+    // jsdom has no ClipboardItem, so this exercises the writeText fallback
     expect(writeText).toHaveBeenCalledWith(
-      [
-        "Category\tVendor\tCount",
-        "Doohickey\tAlpha\t10",
-        "Doohickey\tBeta\t20",
-      ].join("\n"),
+      ["Category,Vendor,Count", "Doohickey,Alpha,10", "Doohickey,Beta,20"].join(
+        "\n",
+      ),
     );
+  });
+
+  it("offers png for the chart view", async () => {
+    setup({ isShowingRawTable: false, card: LINE_CARD });
+
+    await userEvent.click(getIcon("download"));
+
+    expect(await screen.findByText(/csv/)).toBeInTheDocument();
+    expect(screen.getByText(/png/)).toBeInTheDocument();
+  });
+
+  it("derives download formats from the rendered raw table", async () => {
+    setup({ isShowingRawTable: true, card: LINE_CARD });
+
+    await userEvent.click(getIcon("download"));
+
+    expect(await screen.findByText(/csv/)).toBeInTheDocument();
+    expect(screen.getByText(/xlsx/)).toBeInTheDocument();
+    expect(screen.getByText(/json/)).toBeInTheDocument();
+    expect(screen.queryByText(/png/)).not.toBeInTheDocument();
   });
 });

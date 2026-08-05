@@ -43,6 +43,7 @@ type QuestionDownloadWidgetProps = {
     enablePivot: boolean;
   }) => Promise<void>;
   onCopyResults?: (opts: {
+    type: TableExportFormat;
     enableFormatting: boolean;
     enablePivot: boolean;
   }) => Promise<void>;
@@ -112,8 +113,6 @@ export const QuestionDownloadWidget = ({
   const [isPivoted, setIsPivoted] = useState(canConfigurePivoting);
   const [isFormatted, setIsFormatted] = useState(true);
 
-  // Copying puts table data on the clipboard, which would be confusing while
-  // an image format is selected.
   const canCopyToClipboard = onCopyResults != null && format !== "png";
 
   const hasTruncatedResults =
@@ -169,24 +168,33 @@ export const QuestionDownloadWidget = ({
 
     persistExportFormat(format);
 
-    await onDownload({
-      type: format,
-      enableFormatting: isFormatted,
-      enablePivot: isPivoted,
-    });
-
-    setLoading(false);
+    try {
+      await onDownload({
+        type: format,
+        enableFormatting: isFormatted,
+        enablePivot: isPivoted,
+      });
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleCopy = async () => {
+    if (onCopyResults == null || format === "png") {
+      return;
+    }
+
     setCopying(true);
 
-    await onCopyResults?.({
-      enableFormatting: isFormatted,
-      enablePivot: isPivoted,
-    });
-
-    setCopying(false);
+    try {
+      await onCopyResults({
+        type: format,
+        enableFormatting: isFormatted,
+        enablePivot: isPivoted,
+      });
+    } finally {
+      setCopying(false);
+    }
   };
 
   const showPivotXlsxExportHint =

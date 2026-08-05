@@ -217,8 +217,8 @@
           value-formatters [(fn [v] (str "$" v))
                             (fn [v] (str v "%"))]
           result (#'pivot/get-subtotals subtotal-values breakout-indexes values other-attrs value-formatters)]
-      (is (= [{:value "$100" :isSubtotal true :custom "attr"}
-              {:value "200%" :isSubtotal true :custom "attr"}]
+      (is (= [{:value "$100" :rawValue 100 :isSubtotal true :custom "attr"}
+              {:value "200%" :rawValue 200 :isSubtotal true :custom "attr"}]
              result)))))
 
 (deftest create-subtotal-node-test
@@ -584,6 +584,7 @@
                                                     col-indexes row-indexes col-paths row-paths color-getter)
           result (getter 0 0)]
       (is (= [{:value "$10"
+               :rawValue 10
                :backgroundColor "blue"
                :clicked {:data [{:value 1 :colIdx 0}
                                 {:value "A" :colIdx 1}
@@ -592,6 +593,7 @@
                          :dimensions [{:value 1 :colIdx 0}
                                       {:value "A" :colIdx 1}]}}
               {:value "20%"
+               :rawValue 20
                :backgroundColor "blue"
                :clicked {:data [{:value 1 :colIdx 0}
                                 {:value "A" :colIdx 1}

@@ -48,7 +48,10 @@ import { useDispatch } from "metabase/redux";
 import { setUIControls } from "metabase/redux/query-builder";
 import { Flex, type MantineTheme } from "metabase/ui";
 import { getScrollBarSize } from "metabase/utils/dom";
-import { formatValue } from "metabase/visualizations/lib/formatting";
+import {
+  createPlainCellFormatter,
+  formatValue,
+} from "metabase/visualizations/lib/formatting";
 import {
   getTableCellClickedObject,
   getTableClickedObjectRowData,
@@ -299,18 +302,11 @@ export const TableInteractiveInner = forwardRef(function TableInteractiveInner(
       );
 
       const plain: PlainCellFormatter<RowValue> = memoize(
-        (untranslatedValue, rowIndex) => {
-          const clicked = getCellClickedObject(columnIndex, rowIndex);
-          const value = tc(untranslatedValue);
-
-          return String(
-            formatValue(value, {
-              ...columnSettings,
-              type: "cell",
-              clicked,
-            }),
-          );
-        },
+        createPlainCellFormatter({
+          columnSettings,
+          translate: tc,
+          getClicked: (rowIndex) => getCellClickedObject(columnIndex, rowIndex),
+        }),
       );
 
       return {

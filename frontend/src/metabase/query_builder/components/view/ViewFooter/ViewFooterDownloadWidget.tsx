@@ -17,9 +17,8 @@ export const ViewFooterDownloadWidget = () => {
   const rawSeries = useSelector(getRawSeries);
   const visualizationSettings = useSelector(getVisualizationSettings);
 
-  // getRawSeries carries the card actually being rendered; in the raw data
-  // view it differs from the saved question (display forced to table, pivot
-  // and column formatting cleared), and copying must follow the screen.
+  // getRawSeries carries the card actually rendered, which differs from the
+  // saved question in the raw data view; copying must follow the screen
   const renderedQuestion = useMemo(() => {
     const renderedCard = rawSeries?.[0]?.card;
     return question != null && renderedCard != null
