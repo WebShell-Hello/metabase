@@ -8,7 +8,6 @@ import {
 import { extractRemappedColumns } from "metabase/visualizations";
 import * as DataGrid from "metabase/visualizations/lib/data_grid";
 import { createPlainCellFormatter } from "metabase/visualizations/lib/formatting";
-import { isPivotDetailRow } from "metabase/visualizations/lib/no-results";
 import {
   getTitleForColumn,
   isPivoted,
@@ -288,7 +287,7 @@ function flattenPivotGroupedData(data: DatasetData): DatasetData {
     ...data,
     cols: data.cols.filter((col) => !DataGrid.isPivotGroupColumn(col)),
     rows: data.rows
-      .filter((row) => isPivotDetailRow(row, groupIndex))
+      .filter((row) => DataGrid.isPivotDetailRow(row, groupIndex))
       .map((row) => row.filter((_value, index) => index !== groupIndex)),
   };
 }
