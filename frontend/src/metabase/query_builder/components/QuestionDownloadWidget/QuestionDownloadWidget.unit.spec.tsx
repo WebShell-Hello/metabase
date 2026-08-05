@@ -314,14 +314,20 @@ describe("QuestionDownloadWidget", () => {
     });
   });
 
-  it("should hide the copy button when the png format is selected", async () => {
-    setup({ card: { ...TEST_CARD, display: "line" }, withCopy: true });
-
-    expect(screen.getByTestId("copy-results-button")).toBeInTheDocument();
+  it("should copy the chart image when the png format is selected", async () => {
+    const { onCopyResults } = setup({
+      card: { ...TEST_CARD, display: "line" },
+      withCopy: true,
+    });
 
     await userEvent.click(screen.getByLabelText(".png"));
+    await userEvent.click(screen.getByTestId("copy-results-button"));
 
-    expect(screen.queryByTestId("copy-results-button")).not.toBeInTheDocument();
+    expect(onCopyResults).toHaveBeenCalledWith({
+      type: "png",
+      enableFormatting: true,
+      enablePivot: false,
+    });
   });
 
   it("should trigger an unformatted copy when formatting is toggled off", async () => {

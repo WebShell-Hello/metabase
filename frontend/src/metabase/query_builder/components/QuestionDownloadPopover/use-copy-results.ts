@@ -1,11 +1,15 @@
 import { useCallback } from "react";
 import { msgid, ngettext, t } from "ttag";
 
-import type { TableExportFormat } from "metabase/common/types/export";
+import type { ExportFormat } from "metabase/common/types/export";
+import { waitUntilNextFramePainted } from "metabase/common/utils/wait-until-next-frame-paints";
 import { useTranslateContent } from "metabase/content-translation/hooks";
-import { useDispatch } from "metabase/redux";
+import { useDispatch, useSelector } from "metabase/redux";
 import { addUndo } from "metabase/redux/undo";
+import { getTokenFeature } from "metabase/settings";
+import { getChartSelector } from "metabase/visualizations/lib/image-exports";
 import { getResultsClipboardContent } from "metabase/visualizations/lib/results-clipboard";
+import { getChartImageBlob } from "metabase/visualizations/lib/save-chart-image";
 import type Question from "metabase-lib/v1/Question";
 import type { Dataset } from "metabase-types/api";
 
@@ -15,7 +19,7 @@ interface UseCopyResultsParams {
 }
 
 export interface CopyResultsOpts {
-  type: TableExportFormat;
+  type: ExportFormat;
   enableFormatting: boolean;
   enablePivot: boolean;
 }
@@ -23,6 +27,9 @@ export interface CopyResultsOpts {
 export const useCopyResults = ({ question, result }: UseCopyResultsParams) => {
   const dispatch = useDispatch();
   const translate = useTranslateContent();
+  const isWhitelabeled = useSelector((state) =>
+    getTokenFeature(state, "whitelabel"),
+  );
 
   return useCallback(
     async ({
@@ -31,6 +38,12 @@ export const useCopyResults = ({ question, result }: UseCopyResultsParams) => {
       enablePivot,
     }: CopyResultsOpts): Promise<boolean> => {
       try {
+        if (type === "png") {
+          await copyChartImage(question, !isWhitelabeled);
+          dispatch(addUndo({ message: t`Copied the chart to the clipboard` }));
+          return true;
+        }
+
         const { text, html, rowCount } = getResultsClipboardContent({
           card: question.card(),
           data: result.data,
@@ -61,9 +74,33 @@ export const useCopyResults = ({ question, result }: UseCopyResultsParams) => {
         return false;
       }
     },
-    [dispatch, question, result, translate],
+    [dispatch, question, result, translate, isWhitelabeled],
   );
 };
+
+async function copyChartImage(question: Question, includeBranding: boolean) {
+  if (typeof ClipboardItem === "undefined") {
+    throw new Error("Clipboard images are not supported in this browser");
+  }
+
+  // Long-running main thread blocking render incoming; let the button's
+  // loading state paint first.
+  await waitUntilNextFramePainted();
+
+  const blob = getChartImageBlob({
+    selector: getChartSelector({ cardId: question.id() }),
+    includeBranding,
+  }).then((blob) => {
+    if (!blob) {
+      throw new Error("No chart to copy");
+    }
+    return blob;
+  });
+
+  // The blob goes in as a promise so the clipboard write starts inside the
+  // click's user activation; Safari rejects it after a timeout otherwise.
+  await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+}
 
 // Spreadsheets prefer the html flavor on paste, so the copy lands there as a
 // grid even when the text flavor is CSV.

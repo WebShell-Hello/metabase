@@ -43,7 +43,7 @@ type QuestionDownloadWidgetProps = {
     enablePivot: boolean;
   }) => Promise<void>;
   onCopyResults?: (opts: {
-    type: TableExportFormat;
+    type: ExportFormat;
     enableFormatting: boolean;
     enablePivot: boolean;
   }) => Promise<void>;
@@ -113,7 +113,7 @@ export const QuestionDownloadWidget = ({
   const [isPivoted, setIsPivoted] = useState(canConfigurePivoting);
   const [isFormatted, setIsFormatted] = useState(true);
 
-  const canCopyToClipboard = onCopyResults != null && format !== "png";
+  const canCopyToClipboard = onCopyResults != null;
 
   const hasTruncatedResults =
     result.data != null && result.data.rows_truncated != null;
@@ -180,7 +180,7 @@ export const QuestionDownloadWidget = ({
   };
 
   const handleCopy = async () => {
-    if (onCopyResults == null || format === "png") {
+    if (onCopyResults == null) {
       return;
     }
 

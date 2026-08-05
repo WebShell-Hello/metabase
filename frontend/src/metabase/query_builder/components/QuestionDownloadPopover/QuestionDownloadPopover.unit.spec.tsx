@@ -9,6 +9,7 @@ import { getIcon, renderWithProviders, screen, waitFor } from "__support__/ui";
 import { createMockState } from "metabase/redux/store/mocks";
 import { getMetadata } from "metabase/selectors/metadata";
 import { checkNotNull } from "metabase/utils/types";
+import { getChartImageBlob } from "metabase/visualizations/lib/save-chart-image";
 import { registerVisualizations } from "metabase/visualizations/register";
 import type { Card, Dataset } from "metabase-types/api";
 import {
@@ -20,6 +21,11 @@ import {
 import { ORDERS_ID, SAMPLE_DB_ID } from "metabase-types/api/mocks/presets";
 
 import { QuestionDownloadPopover } from "./QuestionDownloadPopover";
+
+jest.mock("metabase/visualizations/lib/save-chart-image", () => ({
+  ...jest.requireActual("metabase/visualizations/lib/save-chart-image"),
+  getChartImageBlob: jest.fn(),
+}));
 
 registerVisualizations();
 
@@ -54,7 +60,7 @@ const COPY_RESULT = createMockDataset({
 
 // jsdom has no ClipboardItem; a stub that keeps its input is enough
 class FakeClipboardItem {
-  constructor(readonly parts: Record<string, Blob>) {}
+  constructor(readonly parts: Record<string, Blob | Promise<Blob>>) {}
 }
 
 // jsdom's Blob has no .text()
@@ -113,10 +119,10 @@ describe("QuestionDownloadPopover", () => {
 
     expect(write).toHaveBeenCalledTimes(1);
     const item: FakeClipboardItem = write.mock.calls[0][0][0];
-    expect(await readBlob(item.parts["text/plain"])).toBe(
+    expect(await readBlob(await item.parts["text/plain"])).toBe(
       "Name,Total\nWidget,10.5",
     );
-    expect(await readBlob(item.parts["text/html"])).toBe(
+    expect(await readBlob(await item.parts["text/html"])).toBe(
       "<table><tbody><tr><td>Name</td><td>Total</td></tr><tr><td>Widget</td><td>10.5</td></tr></tbody></table>",
     );
 
@@ -125,6 +131,25 @@ describe("QuestionDownloadPopover", () => {
         screen.queryByTestId("copy-results-button"),
       ).not.toBeInTheDocument();
     });
+  });
+
+  it("should copy the chart image when png is selected", async () => {
+    const write = jest.fn().mockResolvedValue(undefined);
+    Object.assign(window, { ClipboardItem: FakeClipboardItem });
+    Object.assign(navigator, { clipboard: { write } });
+    jest
+      .mocked(getChartImageBlob)
+      .mockResolvedValue(new Blob(["png-bytes"], { type: "image/png" }));
+
+    setup({ card: { ...TEST_CARD, display: "line" } });
+
+    await userEvent.click(getIcon("download"));
+    await userEvent.click(await screen.findByLabelText(".png"));
+    await userEvent.click(screen.getByTestId("copy-results-button"));
+
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+    const item: FakeClipboardItem = write.mock.calls[0][0][0];
+    expect(await readBlob(await item.parts["image/png"])).toBe("png-bytes");
   });
 
   it("should stay open when the copy fails", async () => {
