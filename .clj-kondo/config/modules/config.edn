@@ -157,7 +157,11 @@
 
   agent-api
   {:team    "Metabot"
-   :api     #{metabase.agent-api.api metabase.agent-api.init metabase.agent-api.usage}
+   :api     #{metabase.agent-api.api
+              metabase.agent-api.init
+              metabase.agent-api.query-guards
+              metabase.agent-api.settings
+              metabase.agent-api.usage}
    :uses    #{ai-tracing
               api
               auth-identity
@@ -587,8 +591,10 @@
 
   collections
   {:team "UX West"
-   :api  #{metabase.collections.core
+   :api  #{metabase.collections.children
+           metabase.collections.core
            metabase.collections.curation
+           metabase.collections.init
            metabase.collections.models.collection
            metabase.collections.models.collection.root
            metabase.collections.schema}
@@ -598,11 +604,20 @@
            audit-app
            config
            events
+           lib-be
            models
+           notification
            permissions
            premium-features
+           queries
            remote-sync
+           request
+           revisions
            search
+           settings
+           tracing
+           transforms
+           upload
            util}
    :model-exports #{:model/Collection}
    :model-imports #{:model/Card
@@ -623,41 +638,22 @@
 
   collections-rest
   {:team "UX West"
-   :api  #{metabase.collections-rest.api
-           metabase.collections-rest.init}
+   :api  #{metabase.collections-rest.api}
    :uses #{api
-           app-db
            collections
            eid-translation
            events
-           lib-be
            models
-           notification
            permissions
            premium-features
            queries
            request
-           revisions
-           settings
-           tracing
-           transforms
-           upload
            util}
-   :model-imports #{:model/Card
-                    :model/Collection
-                    :model/Dashboard
-                    :model/Document
-                    :model/Exploration
-                    :model/NativeQuerySnippet
-                    :model/Pulse
-                    :model/Table
-                    :model/Timeline
-                    :model/Transform}}
+   :model-imports #{:model/Card :model/Collection}}
 
   comments
   {:team "UX West"
-   :api  #{metabase.comments.api
-           metabase.comments.init}
+   :api  #{metabase.comments.api metabase.comments.core metabase.comments.init}
    :uses #{analytics
            api
            channel
@@ -721,8 +717,10 @@
            metabase.dashboards.models.dashboard-card
            metabase.dashboards.models.dashboard-tab
            metabase.dashboards.schema
-           metabase.dashboards.settings}
-   :uses #{api
+           metabase.dashboards.settings
+           metabase.dashboards.write}
+   :uses #{analytics
+           api
            app-db
            audit-app
            collections
@@ -734,7 +732,9 @@
            parameters
            permissions
            public-sharing
+           pulse
            queries
+           query-permissions
            query-processor
            search
            settings
@@ -749,22 +749,22 @@
                     :model/Card
                     :model/Collection
                     :model/DashboardBookmark
+                    :model/Field
                     :model/ModerationReview
                     :model/Pulse
                     :model/PulseCard
                     :model/Revision
+                    :model/Table
                     :model/User}}
 
   dashboards-rest
   {:team "UX West"
    :api  #{metabase.dashboards-rest.api}
    :uses #{actions
-           analytics
            api
            app-db
            channel
            collections
-           collections-rest
            dashboards
            eid-translation
            embedding
@@ -775,9 +775,7 @@
            parameters
            permissions
            public-sharing
-           pulse
            queries
-           query-permissions
            query-processor
            request
            revisions
@@ -787,14 +785,8 @@
                     :model/Collection
                     :model/Dashboard
                     :model/DashboardCard
-                    :model/DashboardTab
                     :model/Field
-                    :model/Pulse
-                    :model/PulseChannel
-                    :model/PulseChannelRecipient
-                    :model/Query
-                    :model/Table
-                    :model/User}}
+                    :model/Query}}
 
   data-studio
   {:team "Gadget"
@@ -844,6 +836,7 @@
    :model-imports #{:model/Card
                     :model/Collection
                     :model/Dashboard
+                    :model/Database
                     :model/Table
                     :model/User}}
 
@@ -1309,28 +1302,63 @@
 
   mcp
   {:team "Metabot"
-   :api  #{metabase.mcp.api
-           metabase.mcp.callback-api
+   :api  #{metabase.mcp.callback-api
            metabase.mcp.core
            metabase.mcp.init
-           metabase.mcp.usage}
+           metabase.mcp.usage
+           metabase.mcp.v2.api}
    :model-exports #{:model/McpSessionLog
                     :model/McpToolCallLog}
-   :uses #{agent-api
+   :uses #{activity-feed
+           agent-api
            ai-tracing
            api
            app-db
+           bookmarks
+           channel
+           collections
+           comments
            config
+           dashboards
+           documents
+           eid-translation
+           lib
+           lib-be
            llm
            metabot
+           metrics
+           models
+           notification
            oauth-server
+           parameters
+           permissions
            premium-features
+           pulse
+           queries
+           query-processor
            request
            server
            session
            settings
            system
-           util}}
+           task
+           transforms
+           util
+           warehouse-schema}
+   :model-imports #{:model/Card
+                    :model/Collection
+                    :model/Dashboard
+                    :model/Database
+                    :model/Document
+                    :model/Field
+                    :model/Measure
+                    :model/NativeQuerySnippet
+                    :model/Notification
+                    :model/Pulse
+                    :model/Segment
+                    :model/Table
+                    :model/Transform
+                    :model/User}}
 
   measures
   {:team "Graphy"
@@ -1355,9 +1383,12 @@
               metabase.metabot.config
               metabase.metabot.core
               metabase.metabot.init
+              metabase.metabot.scope
               metabase.metabot.self
               metabase.metabot.settings
-              metabase.metabot.tools.entity-details}
+              metabase.metabot.tools.construct
+              metabase.metabot.tools.entity-details
+              metabase.metabot.tools.search}
    :friends #{agent-api
               enterprise/metabot
               enterprise/metabot-analytics
@@ -1405,6 +1436,7 @@
               system
               task
               timeline
+              tracing
               transforms
               transforms-base
               util
@@ -1536,6 +1568,7 @@
   notification
   {:team "Gadget"
    :api  #{metabase.notification.api
+           metabase.notification.card
            metabase.notification.core
            metabase.notification.init
            metabase.notification.models
@@ -1620,6 +1653,7 @@
            metabase.parameters.field
            metabase.parameters.field-values
            metabase.parameters.init
+           metabase.parameters.mapping-targets
            metabase.parameters.params
            metabase.parameters.schema
            metabase.parameters.shared}
@@ -1779,6 +1813,7 @@
   pulse
   {:team "Gadget"
    :api  #{metabase.pulse.api
+           metabase.pulse.broken-subscriptions
            metabase.pulse.core
            metabase.pulse.init}
    :uses #{api
@@ -1893,7 +1928,6 @@
            permissions
            public-sharing
            queries
-           query-permissions
            query-processor
            request
            revisions
@@ -2770,7 +2804,9 @@
            api
            app-db
            audit-app
+           classloader
            collections
+           config
            driver
            lib
            lib-be
@@ -2782,7 +2818,8 @@
            remote-sync
            search
            util
-           warehouses}
+           warehouses
+           enterprise/advanced-permissions}
    :model-exports #{:model/Dimension
                     :model/Field
                     :model/FieldUserSettings

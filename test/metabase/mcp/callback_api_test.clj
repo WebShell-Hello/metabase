@@ -1,7 +1,8 @@
-(ns metabase.mcp.callback-api-test
+(ns ^:synchronous metabase.mcp.callback-api-test
   (:require
    [clojure.test :refer :all]
    [metabase.mcp.session :as mcp.session]
+   [metabase.mcp.settings :as mcp.settings]
    [metabase.test :as mt]
    [metabase.test.data.users :as test.users]
    [metabase.test.fixtures :as fixtures]
@@ -40,6 +41,13 @@
                                {:request-options {:headers {"x-metabase-mcp-ui-auth" credential
                                                             "mcp-session-id" session-id}}}
                                {:encodedQuery "ZW5jb2RlZA=="}))
+
+(deftest callbacks-are-gated-on-the-mcp-surface-test
+  (testing "GHY-4250: with the MCP surface dark there is no iframe to call back from, so the
+            callbacks 403 rather than serving handles to nobody"
+    (mt/with-temporary-setting-values [mcp.settings/mcp-enabled? false]
+      (is (=? {:status 403 :body "MCP server is not enabled."}
+              (post-drill :crowberto 403 {:encodedQuery "ZW5jb2RlZA=="} {}))))))
 
 (deftest drills-post-stores-handle-test
   (testing "POST returns a UUID handle"
@@ -84,6 +92,20 @@
                              (mcp.session/issue-ui-credential credential-id user-id)
                              credential-id))))))))
 
+(deftest ui-credential-is-not-a-general-api-credential-test
+  (testing "GHY-4250: a UI credential authenticates only the iframe's allowlisted request surface
+            (metabase.server.middleware.session/mcp-ui-request-surface), never the wider API —
+            possession of one must not amount to a Metabase session"
+    (let [user-id    (mt/user->id :crowberto)
+          session-id (mcp.session/create! user-id)
+          headers    {"x-metabase-mcp-ui-auth" (mcp.session/issue-ui-credential session-id user-id)}]
+      (testing "an allowlisted route authenticates"
+        (is (= 200 (:status (client/client-full-response :get 200 "user/current"
+                                                         {:request-options {:headers headers}})))))
+      (testing "anything outside the allowlist does not"
+        (is (= 401 (:status (client/client-full-response :get 401 "collection"
+                                                         {:request-options {:headers headers}}))))))))
+
 (deftest drills-post-rejects-blank-body-test
   (testing "blank encodedQuery returns 400"
     (let [user-id    (mt/user->id :crowberto)
@@ -97,6 +119,66 @@
     (is (=? {:status 401}
             (client/client-full-response :post 401 "embed-mcp/drills"
                                          {:encodedQuery "ZW5jb2RlZA=="})))))
+
+;;; ------------------------------------------- GET /queries/:handle -----------------------------------------------
+;;;
+;;; How the v2 MCP Apps tools keep query data out of the model's context: the tool returns only a
+;;; handle, and the iframe exchanges it here using the embedding session token it was rendered
+;;; with. The (user, session) pair is the access key — the handle alone must not be one.
+
+(defn- get-query
+  ([user expected-status handle session-id]
+   (client/client-full-response (test.users/username->token user)
+                                :get expected-status (str "embed-mcp/queries/" handle)
+                                {:request-options {:headers {"mcp-session-id" session-id}}})))
+
+(deftest queries-get-resolves-handle-test
+  (testing "GHY-4157: the iframe exchanges a handle for the query and the prompt stored with it"
+    (mt/with-model-cleanup [:model/McpQueryHandle]
+      (let [user-id    (mt/user->id :crowberto)
+            session-id (mcp.session/create! user-id)
+            handle     (mcp.session/store-handle! session-id user-id "ZW5jb2RlZA==" "show me orders")]
+        (is (=? {:status 200
+                 :body   {:query "ZW5jb2RlZA==" :prompt "show me orders"}}
+                (get-query :crowberto 200 handle session-id))))))
+  (testing "GHY-4157: a handle stored without a prompt resolves with a null prompt, not a 404"
+    (mt/with-model-cleanup [:model/McpQueryHandle]
+      (let [user-id    (mt/user->id :crowberto)
+            session-id (mcp.session/create! user-id)
+            handle     (mcp.session/store-handle! session-id user-id "ZW5jb2RlZA==")]
+        (is (=? {:status 200
+                 :body   {:query "ZW5jb2RlZA==" :prompt nil}}
+                (get-query :crowberto 200 handle session-id)))))))
+
+(deftest queries-get-is-user-scoped-test
+  (testing "GHY-4157: another user cannot exchange a handle they did not store — it is not a bearer credential"
+    (mt/with-model-cleanup [:model/McpQueryHandle]
+      (let [owner      (mt/user->id :crowberto)
+            session-id (mcp.session/create! owner)
+            _          (mcp.session/get-or-create-session-key! session-id owner)
+            handle     (mcp.session/store-handle! session-id owner "ZW5jb2RlZA==")]
+        (is (=? {:status 404} (get-query :rasta 404 handle session-id)))))))
+
+(deftest queries-get-validates-session-header-test
+  (mt/with-model-cleanup [:model/McpQueryHandle]
+    (let [user-id    (mt/user->id :crowberto)
+          session-id (mcp.session/create! user-id)
+          handle     (mcp.session/store-handle! session-id user-id "ZW5jb2RlZA==")]
+      (testing "GHY-4157: a missing Mcp-Session-Id header is a 400"
+        (is (=? {:status 400}
+                (client/client-full-response (test.users/username->token :crowberto)
+                                             :get 400 (str "embed-mcp/queries/" handle)))))
+      (testing "GHY-4157: an unknown handle is a 404"
+        (is (=? {:status 404} (get-query :crowberto 404 (str (random-uuid)) session-id))))
+      ;; The route's UUID param never matches, so a malformed handle and an unknown one are
+      ;; indistinguishable from outside — which is what we want from a lookup endpoint.
+      (testing "GHY-4157: a non-UUID handle is a 404, same as an unknown one"
+        (is (=? {:status 404} (get-query :crowberto 404 "not-a-uuid" session-id)))))))
+
+(deftest queries-get-requires-auth-test
+  (testing "GHY-4157: unauthenticated request returns 401"
+    (is (=? {:status 401}
+            (client/client-full-response :get 401 (str "embed-mcp/queries/" (random-uuid)))))))
 
 (deftest feedback-post-persists-mcp-visualization-feedback-test
   (testing "MCP feedback is persisted to mcp_feedback with the visualization context inline"
