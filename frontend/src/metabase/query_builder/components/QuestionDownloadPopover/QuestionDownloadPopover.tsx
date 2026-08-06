@@ -21,6 +21,7 @@ import {
 import type { Dataset } from "metabase-types/api";
 
 import S from "./QuestionDownloadPopover.module.css";
+import { type CopyResultsOpts, useCopyResults } from "./use-copy-results";
 
 export type { FormatPreference };
 
@@ -33,6 +34,7 @@ export type QuestionDownloadPopoverProps = {
 
 export type BaseQuestionDownloadPopoverProps = QuestionDownloadPopoverProps & {
   formatPreference?: FormatPreference;
+  onCopyResults?: (opts: CopyResultsOpts) => Promise<boolean>;
 };
 
 const BaseQuestionDownloadPopover = ({
@@ -45,6 +47,7 @@ const BaseQuestionDownloadPopover = ({
   variant,
   floating,
   formatPreference,
+  onCopyResults,
 }: BaseQuestionDownloadPopoverProps) => {
   const { uuid, token } = useEmbeddingEntityContext();
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
@@ -85,6 +88,16 @@ const BaseQuestionDownloadPopover = ({
 
             await handleDownload(opts);
           }}
+          onCopyResults={
+            onCopyResults &&
+            (async (opts) => {
+              const copied = await onCopyResults(opts);
+
+              if (copied) {
+                setIsPopoverOpen(false);
+              }
+            })
+          }
         />
       </Popover.Dropdown>
     </Popover>
@@ -94,7 +107,14 @@ const BaseQuestionDownloadPopover = ({
 export const QuestionDownloadPopover = (
   props: QuestionDownloadPopoverProps,
 ) => {
-  return <BaseQuestionDownloadPopover {...props} />;
+  const handleCopyResults = useCopyResults({
+    question: props.question,
+    result: props.result,
+  });
+
+  return (
+    <BaseQuestionDownloadPopover {...props} onCopyResults={handleCopyResults} />
+  );
 };
 
 export const PublicOrEmbeddedQuestionDownloadPopover = (

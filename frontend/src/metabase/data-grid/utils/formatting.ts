@@ -39,3 +39,30 @@ export const formatCellValueForCopy = (
 
   return formatter(rawValue, rowIndex, columnId);
 };
+
+export type ClipboardDelimiter = "\t" | ",";
+
+const needsQuoting = (text: string, delimiter: ClipboardDelimiter) =>
+  text.includes(delimiter) ||
+  text.includes("\n") ||
+  text.includes("\r") ||
+  text.includes('"');
+
+/**
+ * Quotes cells that would otherwise break the pasted table shape.
+ */
+export const serializeDelimited = (
+  lines: string[][],
+  delimiter: ClipboardDelimiter,
+): string =>
+  lines
+    .map((cells) =>
+      cells
+        .map((cell) =>
+          needsQuoting(cell, delimiter)
+            ? `"${cell.replaceAll('"', '""')}"`
+            : cell,
+        )
+        .join(delimiter),
+    )
+    .join("\n");

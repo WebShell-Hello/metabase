@@ -18,6 +18,7 @@ import {
   Button,
   Flex,
   FocusTrap,
+  Group,
   Icon,
   Stack,
   type StackProps,
@@ -38,6 +39,11 @@ type QuestionDownloadWidgetProps = {
   result: Dataset;
   onDownload: (opts: {
     type: string;
+    enableFormatting: boolean;
+    enablePivot: boolean;
+  }) => Promise<void>;
+  onCopyResults?: (opts: {
+    type: ExportFormat;
     enableFormatting: boolean;
     enablePivot: boolean;
   }) => Promise<void>;
@@ -70,6 +76,7 @@ export const QuestionDownloadWidget = ({
   question,
   result,
   onDownload,
+  onCopyResults,
   disabled = false,
   formatPreference: formatPreferenceOverride,
   ...stackProps
@@ -102,8 +109,11 @@ export const QuestionDownloadWidget = ({
   const format = userSelectedFormat ?? initialFormat;
 
   const canConfigurePivoting = canPivotResults(format, question.display());
+  const isPivotQuestion = question.display() === "pivot";
   const [isPivoted, setIsPivoted] = useState(canConfigurePivoting);
   const [isFormatted, setIsFormatted] = useState(true);
+
+  const canCopyToClipboard = onCopyResults != null;
 
   const hasTruncatedResults =
     result.data != null && result.data.rows_truncated != null;
@@ -112,6 +122,7 @@ export const QuestionDownloadWidget = ({
     t`The maximum download size is 1 million rows.`;
 
   const [loading, setLoading] = useState(false);
+  const [copying, setCopying] = useState(false);
 
   const handleFormatChange = (newFormat: ExportFormat) => {
     setUserSelectedFormat(newFormat);
@@ -157,13 +168,35 @@ export const QuestionDownloadWidget = ({
 
     persistExportFormat(format);
 
-    await onDownload({
-      type: format,
-      enableFormatting: isFormatted,
-      enablePivot: isPivoted,
-    });
+    try {
+      await onDownload({
+        type: format,
+        enableFormatting: isFormatted,
+        enablePivot: isPivoted,
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
 
-    setLoading(false);
+  const handleCopy = async () => {
+    if (onCopyResults == null) {
+      return;
+    }
+
+    setCopying(true);
+
+    persistExportFormat(format);
+
+    try {
+      await onCopyResults({
+        type: format,
+        enableFormatting: isFormatted,
+        enablePivot: isPivoted,
+      });
+    } finally {
+      setCopying(false);
+    }
   };
 
   const showPivotXlsxExportHint =
@@ -183,6 +216,8 @@ export const QuestionDownloadWidget = ({
           isPivotingEnabled={isPivoted}
           canConfigureFormatting={canConfigureFormatting(format)}
           canConfigurePivoting={canConfigurePivoting}
+          reserveFormattingSpace={canDownloadPng}
+          reservePivotSpace={isPivotQuestion}
           onChangeFormat={handleFormatChange}
           onToggleFormatting={() => setIsFormatted((prev) => !prev)}
           onTogglePivoting={() => setIsPivoted((prev) => !prev)}
@@ -230,22 +265,32 @@ export const QuestionDownloadWidget = ({
               mb="1rem"
             >{t`Your answer has a large number of rows so it could take a while to download.`}</Text>
 
-            {format === "xlsx" && (
-              <Text size="sm" c="text-secondary">
-                {limitedDownloadSizeText}
-              </Text>
-            )}
+            <Text
+              size="sm"
+              c="text-secondary"
+              style={{ visibility: format === "xlsx" ? undefined : "hidden" }}
+            >
+              {limitedDownloadSizeText}
+            </Text>
           </Box>
         )}
-        <Button
-          data-testid="download-results-button"
-          mt="auto"
-          ml="auto"
-          variant="filled"
-          loading={loading}
-          onClick={handleDownload}
-          disabled={disabled}
-        >{t`Download`}</Button>
+        <Group mt="auto" ml="auto" gap="sm">
+          {canCopyToClipboard && (
+            <Button
+              data-testid="copy-results-button"
+              loading={copying}
+              onClick={handleCopy}
+              disabled={disabled}
+            >{t`Copy to clipboard`}</Button>
+          )}
+          <Button
+            data-testid="download-results-button"
+            variant="filled"
+            loading={loading}
+            onClick={handleDownload}
+            disabled={disabled}
+          >{t`Download`}</Button>
+        </Group>
       </Stack>
     </FocusTrap>
   );

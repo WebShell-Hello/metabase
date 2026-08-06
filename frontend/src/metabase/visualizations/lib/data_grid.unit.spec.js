@@ -661,7 +661,7 @@ describe("data_grid", () => {
           expect(rowCount).toEqual(5);
           expect(leftHeaderItems[0].value).toEqual("Totals for a"); // a is collapsed
           expect(getRowSection(0, 0)).toEqual([
-            { isSubtotal: true, value: "3" },
+            { isSubtotal: true, value: "3", rawValue: 3 },
           ]);
         });
 
@@ -674,10 +674,10 @@ describe("data_grid", () => {
           expect(leftHeaderItems[0].value).toEqual("Totals for a"); // a is collapsed
           expect(leftHeaderItems[1].value).toEqual("Totals for b"); // b is also collapsed
           expect(getRowSection(0, 0)).toEqual([
-            { isSubtotal: true, value: "3" },
+            { isSubtotal: true, value: "3", rawValue: 3 },
           ]);
           expect(getRowSection(0, 1)).toEqual([
-            { isSubtotal: true, value: "7" },
+            { isSubtotal: true, value: "7", rawValue: 7 },
           ]);
         });
 
@@ -757,10 +757,10 @@ describe("data_grid", () => {
             },
           ]); //Value for affiliate, but not a subtotal so it has children
           expect(getRowSection(1, 2)).toEqual([
-            { isSubtotal: true, value: "6" },
+            { isSubtotal: true, value: "6", rawValue: 6 },
           ]);
           expect(getRowSection(1, 3)).toEqual([
-            { isSubtotal: true, value: "4" },
+            { isSubtotal: true, value: "4", rawValue: 4 },
           ]);
         });
       });

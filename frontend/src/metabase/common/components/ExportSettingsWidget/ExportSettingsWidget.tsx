@@ -15,6 +15,8 @@ interface ExportSettingsWidgetProps {
   isPivotingEnabled: boolean;
   canConfigurePivoting?: boolean;
   canConfigureFormatting?: boolean;
+  reserveFormattingSpace?: boolean;
+  reservePivotSpace?: boolean;
   onChangeFormat: (format: ExportFormat) => void;
   onTogglePivoting: () => void;
   onToggleFormatting: () => void;
@@ -67,6 +69,8 @@ export const ExportSettingsWidget = ({
   isPivotingEnabled,
   canConfigureFormatting,
   canConfigurePivoting,
+  reserveFormattingSpace = false,
+  reservePivotSpace = false,
   onChangeFormat,
   onToggleFormatting,
   onTogglePivoting,
@@ -78,6 +82,15 @@ export const ExportSettingsWidget = ({
     label: `.${format}`,
     value: format,
   }));
+
+  const isFormattingVisible = Boolean(canConfigureFormatting);
+  const showFormattingCheckbox = isFormattingVisible || reserveFormattingSpace;
+
+  const isPivotingVisible = Boolean(
+    arePivotedExportsEnabled && canConfigurePivoting,
+  );
+  const showPivotingCheckbox =
+    arePivotedExportsEnabled && (canConfigurePivoting || reservePivotSpace);
 
   return (
     <Stack gap="lg">
@@ -93,13 +106,14 @@ export const ExportSettingsWidget = ({
         }}
       />
 
-      {canConfigureFormatting ? (
+      {showFormattingCheckbox ? (
         <Checkbox
           data-testid="keep-data-formatted"
           label={t`Keep the data formatted`}
           checked={isFormattingEnabled}
           onChange={() => onToggleFormatting()}
           description={formattingLabel}
+          style={{ visibility: isFormattingVisible ? undefined : "hidden" }}
           styles={{
             inner: { alignSelf: "flex-start" },
             label: {
@@ -111,12 +125,13 @@ export const ExportSettingsWidget = ({
           }}
         />
       ) : null}
-      {arePivotedExportsEnabled && canConfigurePivoting ? (
+      {showPivotingCheckbox ? (
         <Checkbox
           data-testid="keep-data-pivoted"
           label={t`Keep the data pivoted`}
           checked={isPivotingEnabled}
           onChange={() => onTogglePivoting()}
+          style={{ visibility: isPivotingVisible ? undefined : "hidden" }}
           styles={{
             label: {
               color: "var(--mb-color-text-primary)",

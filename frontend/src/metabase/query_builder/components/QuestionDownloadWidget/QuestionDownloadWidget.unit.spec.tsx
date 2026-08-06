@@ -38,14 +38,17 @@ interface SetupOpts {
   card?: Card;
   result?: Dataset;
   settings?: Record<string, unknown>;
+  withCopy?: boolean;
 }
 
 const setup = ({
   card = TEST_CARD,
   result = TEST_RESULT,
   settings = { "enable-pivoted-exports": true },
+  withCopy = false,
 }: SetupOpts = {}) => {
   const onDownload = jest.fn();
+  const onCopyResults = jest.fn();
 
   const state = createMockState({
     entities: createMockEntitiesState({
@@ -65,13 +68,14 @@ const setup = ({
       question={question}
       result={result}
       onDownload={onDownload}
+      onCopyResults={withCopy ? onCopyResults : undefined}
     />,
     {
       storeInitialState: state,
     },
   );
 
-  return { onDownload };
+  return { onDownload, onCopyResults };
 };
 
 describe("QuestionDownloadWidget", () => {
@@ -158,9 +162,7 @@ describe("QuestionDownloadWidget", () => {
     const { onDownload } = setup({ card: { ...TEST_CARD, display: "line" } });
 
     await userEvent.click(screen.getByLabelText(`.${format}`));
-    expect(
-      screen.queryByLabelText(`Keep the data formatted`),
-    ).not.toBeInTheDocument();
+    expect(screen.getByLabelText(`Keep the data formatted`)).not.toBeVisible();
     expect(
       screen.queryByLabelText("Keep the data pivoted"),
     ).not.toBeInTheDocument();
@@ -171,6 +173,30 @@ describe("QuestionDownloadWidget", () => {
       enableFormatting: true,
       enablePivot: false,
     });
+  });
+
+  it("keeps the formatting checkbox mounted but hidden on png so the popover height stays constant", async () => {
+    setup({ card: { ...TEST_CARD, display: "line" } });
+
+    expect(screen.getByLabelText("Keep the data formatted")).toBeVisible();
+
+    await userEvent.click(screen.getByLabelText(".png"));
+
+    expect(
+      screen.getByLabelText("Keep the data formatted"),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Keep the data formatted")).not.toBeVisible();
+  });
+
+  it("keeps the pivot checkbox mounted but hidden on json for pivot questions", async () => {
+    setup({ card: { ...TEST_CARD, display: "pivot" } });
+
+    expect(screen.getByLabelText("Keep the data pivoted")).toBeVisible();
+
+    await userEvent.click(screen.getByLabelText(".json"));
+
+    expect(screen.getByLabelText("Keep the data pivoted")).toBeInTheDocument();
+    expect(screen.getByLabelText("Keep the data pivoted")).not.toBeVisible();
   });
 
   it.each(["csv", "xlsx"])(
@@ -255,6 +281,106 @@ describe("QuestionDownloadWidget", () => {
 
       await waitFor(() => expect(putCalls()).toHaveLength(2));
     });
+
+    it("persists the format on copy the same way as on download", async () => {
+      setup({ withCopy: true });
+
+      await userEvent.click(screen.getByLabelText(".xlsx"));
+      await userEvent.click(screen.getByTestId("copy-results-button"));
+
+      await waitFor(() => expect(putCalls()).toHaveLength(1));
+    });
+  });
+
+  it("should not render the copy button without an onCopyResults handler", () => {
+    setup();
+
+    expect(screen.queryByTestId("copy-results-button")).not.toBeInTheDocument();
+  });
+
+  it("should trigger a formatted copy by default", async () => {
+    const { onCopyResults } = setup({ withCopy: true });
+
+    await userEvent.click(screen.getByTestId("copy-results-button"));
+
+    expect(onCopyResults).toHaveBeenCalledWith({
+      type: "csv",
+      enableFormatting: true,
+      enablePivot: false,
+    });
+  });
+
+  it("should pass the selected format to the copy handler", async () => {
+    const { onCopyResults } = setup({ withCopy: true });
+
+    await userEvent.click(screen.getByLabelText(".xlsx"));
+    await userEvent.click(screen.getByTestId("copy-results-button"));
+
+    expect(onCopyResults).toHaveBeenCalledWith({
+      type: "xlsx",
+      enableFormatting: true,
+      enablePivot: false,
+    });
+  });
+
+  it("should copy the chart image when the png format is selected", async () => {
+    const { onCopyResults } = setup({
+      card: { ...TEST_CARD, display: "line" },
+      withCopy: true,
+    });
+
+    await userEvent.click(screen.getByLabelText(".png"));
+    await userEvent.click(screen.getByTestId("copy-results-button"));
+
+    expect(onCopyResults).toHaveBeenCalledWith({
+      type: "png",
+      enableFormatting: true,
+      enablePivot: false,
+    });
+  });
+
+  it("should trigger an unformatted copy when formatting is toggled off", async () => {
+    const { onCopyResults } = setup({ withCopy: true });
+
+    await userEvent.click(screen.getByLabelText("Keep the data formatted"));
+    await userEvent.click(screen.getByTestId("copy-results-button"));
+
+    expect(onCopyResults).toHaveBeenCalledWith({
+      type: "csv",
+      enableFormatting: false,
+      enablePivot: false,
+    });
+  });
+
+  it("should copy the pivoted layout by default for pivot tables", async () => {
+    const { onCopyResults } = setup({
+      card: { ...TEST_CARD, display: "pivot" },
+      withCopy: true,
+    });
+
+    await userEvent.click(screen.getByTestId("copy-results-button"));
+
+    expect(onCopyResults).toHaveBeenCalledWith({
+      type: "csv",
+      enableFormatting: true,
+      enablePivot: true,
+    });
+  });
+
+  it("should copy flat rows when the pivot toggle is off", async () => {
+    const { onCopyResults } = setup({
+      card: { ...TEST_CARD, display: "pivot" },
+      withCopy: true,
+    });
+
+    await userEvent.click(screen.getByLabelText("Keep the data pivoted"));
+    await userEvent.click(screen.getByTestId("copy-results-button"));
+
+    expect(onCopyResults).toHaveBeenCalledWith({
+      type: "csv",
+      enableFormatting: true,
+      enablePivot: false,
+    });
   });
 
   it("should show maximum download size text only for xlsx format when results are truncated", async () => {
@@ -268,21 +394,18 @@ describe("QuestionDownloadWidget", () => {
 
     setup({ result: truncatedResult });
 
-    // Initially on csv format - should not show the text
     expect(
-      screen.queryByText(/maximum download size is 1 million rows/),
-    ).not.toBeInTheDocument();
+      screen.getByText(/maximum download size is 1 million rows/),
+    ).not.toBeVisible();
 
-    // Switch to xlsx format - should show the text
     await userEvent.click(screen.getByLabelText(".xlsx"));
     expect(
       screen.getByText(/maximum download size is 1 million rows/),
-    ).toBeInTheDocument();
+    ).toBeVisible();
 
-    // Switch back to csv format - should hide the text
     await userEvent.click(screen.getByLabelText(".csv"));
     expect(
-      screen.queryByText(/maximum download size is 1 million rows/),
-    ).not.toBeInTheDocument();
+      screen.getByText(/maximum download size is 1 million rows/),
+    ).not.toBeVisible();
   });
 });
