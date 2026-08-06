@@ -3,31 +3,45 @@ import { t } from "ttag";
 import _ from "underscore";
 
 import { ColorSelector } from "metabase/common/components/ColorSelector";
-import CS from "metabase/css/core/index.css";
-import { Box, Button, Icon, NumberInput, Text } from "metabase/ui";
+import {
+  Box,
+  Button,
+  Group,
+  Icon,
+  Stack,
+  Text,
+  Tooltip,
+  UnstyledButton,
+} from "metabase/ui";
 import { color } from "metabase/ui/colors";
 import { getAccentColors } from "metabase/ui/colors/groups";
-import type { ScalarSegment } from "metabase-types/api";
+import { resolveGoalValue } from "metabase/visualizations/lib/dynamic-goals";
+import type { DatasetData, GoalSegment, GoalValue } from "metabase-types/api";
 
 import { ChartSettingInput } from "../ChartSettingInput";
 
-import S from "./ChartSettingSegmentsEditor.module.css";
+import { GoalValueInput, StaticGoalValueInput } from "./GoalValueInput";
+import S from "./GoalValueInput.module.css";
 
 export type ChartSettingSegmentsEditorProps = {
-  value: ScalarSegment[];
-  onChange: (value: ScalarSegment[]) => void;
+  allowQuestionReference?: boolean;
+  data?: DatasetData;
+  value: GoalSegment[];
+  onChange: (value: GoalSegment[]) => void;
   canRemoveAll?: boolean;
 };
 
 export const ChartSettingSegmentsEditor = ({
+  allowQuestionReference = false,
+  data,
   value: segments,
   onChange,
   canRemoveAll = false,
 }: ChartSettingSegmentsEditorProps) => {
   const onChangeProperty = (
     index: number,
-    property: keyof ScalarSegment,
-    value: number | string | null,
+    property: keyof GoalSegment,
+    value: GoalValue | null,
   ) =>
     onChange([
       ...segments.slice(0, index),
@@ -35,85 +49,108 @@ export const ChartSettingSegmentsEditor = ({
       ...segments.slice(index + 1),
     ]);
 
+  const canRemove = segments.length > 1 || canRemoveAll;
+  const canReferenceEntities = allowQuestionReference && data != null;
+
   return (
-    <Box px="1.5rem">
+    <Stack px="lg" gap="lg">
       {segments.length > 0 ? (
-        <table className={S.Table}>
-          <thead>
-            <tr>
-              <th />
-              <th>{t`Label`}</th>
-              <th>{t`Min`}</th>
-              <th>{t`Max`}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {segments.map((segment, index) => (
-              <tr key={index}>
-                <td>
+        <Stack gap="lg">
+          {segments.map((segment, index) => (
+            <Stack key={index} gap="sm">
+              <ChartSettingInput
+                placeholder={t`Value ${index + 1}`}
+                value={segment.label}
+                onChange={(label) => onChangeProperty(index, "label", label)}
+                leftSection={
                   <ColorSelector
-                    pillSize="large"
-                    className={S.ColorPill}
+                    pillSize="small"
                     value={segment.color}
                     colors={getColorPalette()}
-                    onChange={(color) =>
-                      onChangeProperty(index, "color", color)
+                    onChange={(newColor) =>
+                      onChangeProperty(index, "color", newColor)
                     }
                   />
-                </td>
-                <td>
-                  <ChartSettingInput
-                    value={segment.label}
-                    placeholder={t`Label for this range (optional)`}
-                    onChange={(val) => onChangeProperty(index, "label", val)}
-                  />
-                </td>
-                <td>
-                  <NumberInput
-                    className={CS.full}
-                    value={segment.min ?? ""}
-                    onBlur={(e) => {
-                      const rawValue = e.target.value;
-                      const newValue =
-                        rawValue === "" ? null : parseFloat(rawValue);
-                      if (newValue !== segment.min) {
-                        onChangeProperty(index, "min", newValue);
+                }
+                rightSection={
+                  canRemove ? (
+                    <Tooltip label={t`Remove range`}>
+                      <UnstyledButton
+                        aria-label={t`Remove range`}
+                        className={S.iconButton}
+                        onClick={() =>
+                          onChange(segments.filter((v, i) => i !== index))
+                        }
+                      >
+                        <Icon name="trash" size={16} />
+                      </UnstyledButton>
+                    </Tooltip>
+                  ) : undefined
+                }
+              />
+
+              <Group gap="sm" wrap="nowrap" align="center">
+                <Box flex={1} miw={0}>
+                  {canReferenceEntities ? (
+                    <GoalValueInput
+                      id={`segment-min-${index}`}
+                      aria-label={t`Min`}
+                      placeholder={t`Min`}
+                      value={segment.min}
+                      onChange={(newValue) =>
+                        onChangeProperty(index, "min", newValue)
                       }
-                    }}
-                    placeholder={t`Min`}
-                    w="4rem"
-                  />
-                </td>
-                <td>
-                  <NumberInput
-                    className={CS.full}
-                    value={segment.max ?? ""}
-                    onBlur={(e) => {
-                      const rawValue = e.target.value;
-                      const newValue =
-                        rawValue === "" ? null : parseFloat(rawValue);
-                      if (newValue !== segment.max) {
-                        onChangeProperty(index, "max", newValue);
-                      }
-                    }}
-                    placeholder={t`Max`}
-                    w="4rem"
-                  />
-                </td>
-                <td>
-                  {(segments.length > 1 || canRemoveAll) && (
-                    <Button
-                      leftSection={<Icon name="trash" c="text-disabled" />}
-                      onClick={() =>
-                        onChange(segments.filter((v, i) => i !== index))
+                      data={data}
+                      allowQuestionReference
+                    />
+                  ) : (
+                    <StaticGoalValueInput
+                      id={`segment-min-${index}`}
+                      ariaLabel={t`Min`}
+                      placeholder={t`Min`}
+                      value={segment.min}
+                      onCommit={(newValue) =>
+                        onChangeProperty(index, "min", newValue)
                       }
                     />
                   )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                </Box>
+                <Icon name="arrow_right" size={12} c="text-secondary" />
+                <Box flex={1} miw={0}>
+                  {canReferenceEntities ? (
+                    <GoalValueInput
+                      id={`segment-max-${index}`}
+                      aria-label={t`Max`}
+                      placeholder={t`Max`}
+                      value={segment.max}
+                      onChange={(newValue) =>
+                        onChangeProperty(index, "max", newValue)
+                      }
+                      data={data}
+                      allowQuestionReference
+                    />
+                  ) : (
+                    <StaticGoalValueInput
+                      id={`segment-max-${index}`}
+                      ariaLabel={t`Max`}
+                      placeholder={t`Max`}
+                      value={segment.max}
+                      onCommit={(newValue) =>
+                        onChangeProperty(index, "max", newValue)
+                      }
+                    />
+                  )}
+                </Box>
+              </Group>
+
+              {data != null && hasResolutionError(segment, data) && (
+                <Text c="error" fz="sm">
+                  {t`Couldn't load the referenced value`}
+                </Text>
+              )}
+            </Stack>
+          ))}
+        </Stack>
       ) : (
         <Text
           ta="center"
@@ -124,16 +161,25 @@ export const ChartSettingSegmentsEditor = ({
           px="1.5rem"
         >{t`Add color ranges to make this number change color depending on it's value`}</Text>
       )}
-      <Button
-        leftSection={<Icon name="add" />}
-        onClick={() => onChange(segments.concat(newSegment(segments)))}
-        w="100%"
-      >
-        {t`Add a range`}
-      </Button>
-    </Box>
+      <Group justify="center">
+        <Button
+          variant="subtle"
+          leftSection={<Icon name="add" />}
+          onClick={() => onChange(segments.concat(newSegment(segments)))}
+        >
+          {t`Add a range`}
+        </Button>
+      </Group>
+    </Stack>
   );
 };
+
+function hasResolutionError(segment: GoalSegment, data: DatasetData): boolean {
+  return (
+    resolveGoalValue(segment.min, data).error != null ||
+    resolveGoalValue(segment.max, data).error != null
+  );
+}
 
 function getColorPalette() {
   return [
@@ -145,7 +191,7 @@ function getColorPalette() {
   ];
 }
 
-function newSegment(segments: ScalarSegment[]) {
+function newSegment(segments: GoalSegment[]): GoalSegment {
   const palette = getColorPalette();
   const lastSegment = segments[segments.length - 1];
   const lastMax =
