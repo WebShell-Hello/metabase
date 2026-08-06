@@ -16,6 +16,7 @@
    [metabase.driver.mysql]
    [metabase.driver.postgres]
    [metabase.embedding.settings :as embed.settings]
+   [metabase.embeddings.startup :as embeddings.startup]
    [metabase.events.core :as events]
    [metabase.initialization-status.core :as init-status]
    [metabase.llm.startup :as llm.startup]
@@ -178,13 +179,7 @@
   (tracing/init!)
   ;; load any plugins as needed
   (plugins/load-plugins!)
-  ;; The in-process embedder registers its provider during plugin initialization. Its model runtime remains
-  ;; lazy, so activating the lightweight registration namespace here does not load DJL or a model at startup.
-  (when (plugins/registered? "Metabase In-Process Embedder")
-    (try
-      (plugins/load-plugin! "Metabase In-Process Embedder")
-      (catch Exception e
-        (log/warnf "Unable to activate the in-process embedder plugin: %s" (ex-message e)))))
+  (embeddings.startup/ensure-in-process-provider!)
   (init-status/set-progress! 0.3)
   (setting/validate-settings-formatting!)
   ;; startup database.  validates connection & runs any necessary migrations
