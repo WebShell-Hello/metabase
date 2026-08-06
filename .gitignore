@@ -153,6 +153,7 @@ mise.local.toml
 **/.clj-kondo/*
 !**/.clj-kondo/README.md
 !**/.clj-kondo/config.edn
+!**/.clj-kondo/module-cycles.edn
 !**/.clj-kondo/ratchets.edn
 !**/.clj-kondo/config/
 !**/.clj-kondo/src/
@@ -191,7 +192,6 @@ CLAUDE.local.md
 
 .eslintcache
 
-/logs
 /.clojure-mcp
 
 # Python dependencies (pip-installed, not committed)

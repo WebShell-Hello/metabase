@@ -1,0 +1,256 @@
+;; GENERATED -- the circular dependencies between backend modules that we currently accept.
+;; metabase.core.module-cycles-test fails when the tree drifts past this; `./bin/mage
+;; fix-module-cycles` narrows it to match, and local test runs do that automatically.
+;;
+;; Growing any number here means accepting a new cycle. That is a real decision and it does
+;; happen -- `./bin/mage fix-module-cycles --seed` is how you record it -- but it belongs in
+;; the PR description, not in a drive-by re-seed.
+;;
+;; :name is a meaningless random label so that failures can say "amber-harbor gained 3
+;; modules" instead of printing a hundred module names. Do not read anything into one.
+;;
+;; What the graphs and keys mean: dev/src/dev/module_cycles.clj
+{:uses
+ {:sccs
+  #{{:name    "amber-prairie"
+     :edges   2
+     :modules #{segments
+                xrays}}
+
+    {:name    "somber-harbor"
+     :edges   986
+     :modules #{actions
+                activity-feed
+                agent-api
+                agent-lib
+                ai-tracing
+                analytics
+                analyze
+                api
+                api-keys
+                app-db
+                appearance
+                audit-app
+                auth-identity
+                auth-provider
+                batch-processing
+                cache
+                channel
+                classloader
+                collections
+                content-verification
+                contextual-interestingness
+                dashboards
+                database-routing
+                documents
+                driver
+                driver-api
+                eid-translation
+                embedding
+                entity-retrieval
+                events
+                explorations
+                formatter
+                geojson
+                graph
+                health-inspector
+                indexes
+                interestingness
+                internal-stats
+                legacy-mbql
+                lib
+                lib-be
+                lib-metric
+                llm
+                logger
+                login-history
+                mcp
+                metabot
+                metrics
+                model-persistence
+                models
+                mq
+                native-query-snippets
+                notification
+                oauth-server
+                parameters
+                permissions
+                pivot
+                premium-features
+                public-sharing
+                pulse
+                queries
+                query-permissions
+                query-processor
+                remote-sync
+                request
+                revisions
+                run-tracking
+                search
+                secrets
+                server
+                session
+                settings
+                setup
+                slackbot
+                sql-parsing
+                sql-tools
+                sso
+                startup
+                sync
+                system
+                task
+                task-history
+                tenants
+                tiles
+                timeline
+                tracing
+                transforms
+                transforms-base
+                types
+                upload
+                users
+                util
+                version
+                view-log
+                warehouse-schema
+                warehouses
+                enterprise/advanced-permissions
+                enterprise/api
+                enterprise/custom-viz-plugin
+                enterprise/impersonation
+                enterprise/sandbox
+                enterprise/scim
+                enterprise/sso}}}}
+
+ :uses+model-imports
+ {:sccs
+  #{{:name    "ivory-orchard"
+     :edges   1404
+     :modules #{actions
+                activity-feed
+                agent-api
+                agent-lib
+                ai-tracing
+                analytics
+                analyze
+                api
+                api-keys
+                app-db
+                appearance
+                audit-app
+                auth-identity
+                auth-provider
+                batch-processing
+                bookmarks
+                cache
+                channel
+                classloader
+                collections
+                comments
+                content-verification
+                contextual-interestingness
+                dashboards
+                database-routing
+                documents
+                driver
+                driver-api
+                eid-translation
+                embedding
+                entity-retrieval
+                events
+                explorations
+                formatter
+                geojson
+                glossary
+                graph
+                health-inspector
+                indexed-entities
+                indexes
+                interestingness
+                internal-stats
+                legacy-mbql
+                lib
+                lib-be
+                lib-metric
+                llm
+                logger
+                login-history
+                mcp
+                measures
+                metabot
+                metrics
+                model-persistence
+                models
+                mq
+                native-query-snippets
+                notification
+                oauth-server
+                osi
+                parameters
+                permissions
+                pivot
+                plugins
+                premium-features
+                public-sharing
+                pulse
+                queries
+                query-permissions
+                query-processor
+                remote-sync
+                request
+                revisions
+                run-tracking
+                search
+                secrets
+                segments
+                server
+                session
+                settings
+                setup
+                slackbot
+                sql-parsing
+                sql-tools
+                sso
+                startup
+                sync
+                system
+                task
+                task-history
+                tenants
+                tiles
+                timeline
+                tracing
+                transforms
+                transforms-base
+                types
+                upload
+                users
+                util
+                version
+                view-log
+                warehouse-schema
+                warehouses
+                xrays
+                enterprise/advanced-permissions
+                enterprise/api
+                enterprise/custom-viz-plugin
+                enterprise/data-apps
+                enterprise/database-routing
+                enterprise/impersonation
+                enterprise/remote-sync
+                enterprise/sandbox
+                enterprise/scim
+                enterprise/serialization
+                enterprise/sso
+                enterprise/tenants
+                enterprise/transforms-python}}}}
+
+ :unconstrained-modules
+ {:uses #{api-routes
+          core
+          enterprise/api-routes
+          enterprise/core}
+
+  :model-imports #{cmd
+                   enterprise/serialization}}}
