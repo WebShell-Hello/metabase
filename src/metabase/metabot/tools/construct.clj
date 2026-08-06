@@ -459,7 +459,6 @@
                             {:query-id      (:query-id structured)
                              :chart-type    chart-type
                              :queries-state {(:query-id structured) (:query structured)}})
-              results-url  (:results-url chart-result)
               full-structured (assoc structured
                                      :result-type   :query
                                      :chart-id      (:chart-id chart-result)
@@ -477,15 +476,14 @@
               chart-xml (structured->chart-xml structured (:chart-id chart-result) chart-type)]
           {:output (str "<result>\n" chart-xml "\n</result>\n"
                         "<instructions>\n" instruction-text "\n</instructions>")
-           :data-parts        (when results-url
-                                [(streaming/viz-part
-                                  {:inline?   (shared/inline-viz-capable?)
-                                   :entity-id (:chart-id chart-result)
-                                   :query-id  (:query-id structured)
-                                   :query     (links/->legacy-mbql (:query structured))
-                                   :display   chart-type
-                                   :title     title
-                                   :link      results-url})])
+           :data-parts        [(streaming/viz-part
+                                {:inline?   (shared/inline-viz-capable?)
+                                 :entity-id (:chart-id chart-result)
+                                 :query-id  (:query-id structured)
+                                 :query     (links/->legacy-mbql (:query structured))
+                                 :display   chart-type
+                                 :title     title
+                                 :link      results-url})]
            :structured-output full-structured
            :instructions      instruction-text})
         ;; query-result may already have :output (error) or only :structured-output
