@@ -19,6 +19,7 @@
    [metabase.metabot.self.bedrock :as bedrock]
    [metabase.metabot.self.claude :as claude]
    [metabase.metabot.self.core :as core]
+   [metabase.metabot.self.google :as google]
    [metabase.metabot.self.mistral :as mistral]
    [metabase.metabot.self.openai :as openai]
    [metabase.metabot.self.openrouter :as openrouter]
@@ -37,6 +38,7 @@
     "anthropic"  claude/claude
     "azure"      azure/azure
     "bedrock"    bedrock/bedrock
+    "google"     google/google
     "mistral"    mistral/mistral
     "openai"     openai/openai
     "openrouter" openrouter/openrouter
@@ -50,6 +52,7 @@
     "anthropic"  claude/list-models
     "azure"      azure/list-models
     "bedrock"    bedrock/list-models
+    "google"     google/list-models
     "mistral"    mistral/list-models
     "openai"     openai/list-models
     "openrouter" openrouter/list-models
