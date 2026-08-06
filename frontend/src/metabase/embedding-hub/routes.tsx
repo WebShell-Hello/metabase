@@ -6,7 +6,11 @@ import { Route } from "metabase/router";
 import * as Urls from "metabase/urls";
 
 import { EmbeddingHubLayout } from "./components/EmbeddingHubLayout";
-import { EmbeddingHubGetStartedPage, EmbeddingHubSecurityPage } from "./pages";
+import {
+  EmbeddingHubAuthenticationPage,
+  EmbeddingHubGetStartedPage,
+  EmbeddingHubSecurityPage,
+} from "./pages";
 import { CanAccessEmbeddingHub } from "./route-guards";
 
 /**
@@ -31,6 +35,10 @@ export function getEmbeddingHubRoutes() {
         />
         <Route path="sso-setup" element={<SetupSsoPage />} />
         <Route path="security" element={<EmbeddingHubSecurityPage />} />
+        <Route
+          path="authentication"
+          element={<EmbeddingHubAuthenticationPage />}
+        />
       </Route>
     </Route>
   );
