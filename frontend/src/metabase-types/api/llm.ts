@@ -32,3 +32,82 @@ export interface ExtractSourcesResponse {
   tables: ExtractSourcesTable[];
   card_ids: number[];
 }
+
+export type LlmProviderTypeName =
+  | "anthropic"
+  | "openai"
+  | "openrouter"
+  | "mistral"
+  | "zai"
+  | "azure"
+  | "bedrock"
+  | "metabase";
+
+export type LlmProviderFieldType = "text" | "password" | "select";
+
+export interface LlmProviderField {
+  key: string;
+  label: string;
+  type: LlmProviderFieldType;
+  required: boolean;
+  advanced: boolean;
+  placeholder?: string | null;
+  default?: string | null;
+  help?: string | null;
+  docs_url?: string | null;
+  prefix?: string | null;
+  options?: { value: string; label: string }[] | null;
+}
+
+export interface LlmProviderType {
+  type: LlmProviderTypeName;
+  label: string;
+  managed: boolean;
+  singleton: boolean;
+  available: boolean;
+  default_model: string | null;
+  fields: LlmProviderField[];
+}
+
+export type LlmProviderConfig = Record<string, string | null>;
+
+export type LlmProviderSource = "db" | "env";
+
+export interface LlmProviderConnection {
+  key: string;
+  type: LlmProviderTypeName;
+  name: string;
+  source: LlmProviderSource;
+  usable: boolean;
+  env_vars: string[];
+  config: LlmProviderConfig;
+}
+
+export interface LlmModel {
+  id: string;
+  display_name: string;
+  group?: string | null;
+}
+
+export interface LlmConnectionModels {
+  key: string;
+  name: string;
+  type: LlmProviderTypeName;
+  models: LlmModel[];
+  error?: string | null;
+}
+
+export interface CreateLlmProviderRequest {
+  type: string;
+  name?: string;
+  key?: string;
+  config?: LlmProviderConfig;
+  model?: string;
+}
+
+export interface UpdateLlmProviderRequest {
+  key: string;
+  name?: string;
+  config?: LlmProviderConfig;
+  model?: string;
+}

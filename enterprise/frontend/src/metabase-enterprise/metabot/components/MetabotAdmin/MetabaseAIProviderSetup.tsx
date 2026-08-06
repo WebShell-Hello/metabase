@@ -3,11 +3,10 @@ import { match } from "ts-pattern";
 import { jt, t } from "ttag";
 
 import {
+  useCreateLlmProviderMutation,
   useRefreshTokenStatusMutation,
-  useUpdateMetabotSettingsMutation,
 } from "metabase/api";
 import { getErrorMessage } from "metabase/api/utils";
-import { useAIProviderConfigurationContext } from "metabase/metabot";
 import { MetabotManagedProviderLimitActions } from "metabase/metabot/components/MetabotManagedProviderLimit";
 import type { MetabaseAIProviderSetupProps } from "metabase/plugins";
 import { useSelector } from "metabase/redux";
@@ -16,6 +15,7 @@ import { useSetting } from "metabase/settings";
 import {
   Anchor,
   Box,
+  Button,
   Checkbox,
   Flex,
   Group,
@@ -31,15 +31,12 @@ import { formatNumber } from "metabase/utils/formatting";
 import {
   type MetabotUsageResponse,
   useGetMetabotUsageQuery,
-  useRemoveCloudAddOnMutation,
 } from "metabase-enterprise/api";
 import { hasPremiumFeature } from "metabase-enterprise/settings";
 
 import {
   METABASE_MANAGED_AI_FEATURE,
-  METABASE_MANAGED_AI_PRODUCT_TYPE,
   METABASE_MANAGED_AI_TERMS_URL,
-  METABASE_TIERED_AI_PRODUCT_TYPE,
   METABOT_V3_FEATURE,
   OFFER_METABASE_MANAGED_AI_FEATURE,
 } from "../../constants";
@@ -52,8 +49,18 @@ import { usePurchaseMetabaseManagedAi } from "../../usePurchaseMetabaseManagedAi
 
 import { MetabotSettingUpModal } from "./MetabotSettingUpModal";
 
+export function hasMetabaseManagedProviderDetails() {
+  return (
+    !!hasPremiumFeature(METABASE_MANAGED_AI_FEATURE) ||
+    (!!hasPremiumFeature(METABOT_V3_FEATURE) &&
+      !!hasPremiumFeature(OFFER_METABASE_MANAGED_AI_FEATURE))
+  );
+}
+
 export function MetabaseAIProviderSetup({
   onConnect,
+  onCancel,
+  isConnected,
 }: MetabaseAIProviderSetupProps) {
   const offerMetabaseManagedAi = !!hasPremiumFeature(
     OFFER_METABASE_MANAGED_AI_FEATURE,
@@ -63,17 +70,18 @@ export function MetabaseAIProviderSetup({
   );
   const hasDeprecatedMetabaseAiProvider =
     !!hasPremiumFeature(METABOT_V3_FEATURE);
-  const isConfigured = !!useSetting("llm-metabot-configured?");
+  const isMetabotConfigured = !!useSetting("llm-metabot-configured?");
+  const isConfigured = isConnected ?? isMetabotConfigured;
 
   const isAdmin = useSelector(getUserIsAdmin);
 
-  const [updateMetabotSettings, updateMetabotSettingsResult] =
-    useUpdateMetabotSettingsMutation();
+  const [createLlmProvider, createLlmProviderResult] =
+    useCreateLlmProviderMutation();
 
   const handleConnect = useCallback(async () => {
-    await updateMetabotSettings({ provider: "metabase", model: "" }).unwrap();
+    await createLlmProvider({ type: "metabase" }).unwrap();
     onConnect?.();
-  }, [onConnect, updateMetabotSettings]);
+  }, [onConnect, createLlmProvider]);
 
   const {
     pricing: metabaseManagedAiPricing,
@@ -83,9 +91,6 @@ export function MetabaseAIProviderSetup({
   );
 
   const metabaseManagedAiPurchase = usePurchaseMetabaseManagedAi();
-  const [removeCloudAddOn, removeCloudAddOnResult] =
-    useRemoveCloudAddOnMutation();
-
   const [hasAcceptedTerms, setHasAcceptedTerms] = useState(false);
   const [isSettingUpModalOpen, setIsSettingUpModalOpen] = useState(false);
 
@@ -103,7 +108,6 @@ export function MetabaseAIProviderSetup({
   }, [handleConnect, hasAcceptedTerms, metabaseManagedAiPurchase]);
 
   const connectAction = match({
-    hasAcceptedTerms,
     hasMetabaseManagedAiProviderFeature,
     hasDeprecatedMetabaseAiProvider,
     isConfigured,
@@ -112,60 +116,14 @@ export function MetabaseAIProviderSetup({
     .with({ isConfigured: true }, () => null)
     .with({ hasMetabaseManagedAiProviderFeature: true }, () => handleConnect)
     .with({ hasDeprecatedMetabaseAiProvider: true }, () => handleConnect)
-    .with(
-      { hasMetabaseManagedAiProviderFeature: false, hasAcceptedTerms: false },
-      () => null,
-    )
     .with({ isAdmin: false }, () => null)
     .otherwise(() => handleMetabasePurchase);
 
-  const onDisconnect = useCallback(async () => {
-    const feature = match({
-      offerMetabaseManagedAi,
-      hasMetabaseManagedAiProviderFeature,
-      hasDeprecatedMetabaseAiProvider,
-    })
-      .returnType<
-        | typeof METABASE_MANAGED_AI_PRODUCT_TYPE
-        | typeof METABASE_TIERED_AI_PRODUCT_TYPE
-        | null
-      >()
-      .with(
-        { hasMetabaseManagedAiProviderFeature: true },
-        () => METABASE_MANAGED_AI_PRODUCT_TYPE,
-      )
-      .with(
-        { offerMetabaseManagedAi: true, hasDeprecatedMetabaseAiProvider: true },
-        () => METABASE_TIERED_AI_PRODUCT_TYPE,
-      )
-      .with(
-        {
-          offerMetabaseManagedAi: false,
-          hasDeprecatedMetabaseAiProvider: true,
-        },
-        // If we can't upgrade to managed AI, we don't want to disable the existing one.
-        () => null,
-      )
-      .otherwise(() => {
-        throw new Error("No feature is enabled to cancel");
-      });
+  const needsTermsAcceptance =
+    connectAction === handleMetabasePurchase && !hasAcceptedTerms;
 
-    if (!feature) {
-      return;
-    }
-
-    await removeCloudAddOn({
-      product_type: feature,
-    }).unwrap();
-  }, [
-    offerMetabaseManagedAi,
-    hasMetabaseManagedAiProviderFeature,
-    hasDeprecatedMetabaseAiProvider,
-    removeCloudAddOn,
-  ]);
-
-  const { isMutating, handleDisconnect, resetProvider, isModal } =
-    useAIProviderConfigurationContext(connectAction, onDisconnect);
+  const isMutating =
+    createLlmProviderResult.isLoading || metabaseManagedAiPurchase.isLoading;
 
   const metabaseManagedAiPurchaseError = metabaseManagedAiPurchase.error
     ? getErrorMessage(
@@ -174,17 +132,10 @@ export function MetabaseAIProviderSetup({
       )
     : undefined;
 
-  const updateMetabotSettingsError = updateMetabotSettingsResult.error
+  const createLlmProviderError = createLlmProviderResult.error
     ? getErrorMessage(
-        updateMetabotSettingsResult.error,
+        createLlmProviderResult.error,
         t`Unable to connect to this AI provider.`,
-      )
-    : undefined;
-
-  const removeMetabaseManagedAiError = removeCloudAddOnResult.error
-    ? getErrorMessage(
-        removeCloudAddOnResult.error,
-        t`Unable to disconnect from this AI provider.`,
       )
     : undefined;
 
@@ -199,9 +150,6 @@ export function MetabaseAIProviderSetup({
             hasMetabaseManagedAiProviderFeature
           }
           offerMetabaseManagedAi={offerMetabaseManagedAi}
-          isModal={isModal}
-          resetProvider={resetProvider}
-          handleDisconnect={handleDisconnect}
         />
       ) : (
         <>
@@ -268,6 +216,28 @@ export function MetabaseAIProviderSetup({
                 )}`}
               />
             ))}
+
+          {(onCancel || connectAction) && (
+            <Flex justify="end">
+              <Group gap="sm">
+                {onCancel && (
+                  <Button disabled={isMutating} onClick={onCancel}>
+                    {t`Back`}
+                  </Button>
+                )}
+                {connectAction && (
+                  <Button
+                    variant="filled"
+                    loading={isMutating}
+                    disabled={isMutating || needsTermsAcceptance}
+                    onClick={connectAction}
+                  >
+                    {t`Connect`}
+                  </Button>
+                )}
+              </Group>
+            </Flex>
+          )}
         </>
       )}
 
@@ -277,22 +247,16 @@ export function MetabaseAIProviderSetup({
         </Text>
       )}
 
-      {updateMetabotSettingsError && (
+      {createLlmProviderError && (
         <Text size="sm" c="feedback-negative">
-          {updateMetabotSettingsError}
-        </Text>
-      )}
-
-      {removeMetabaseManagedAiError && (
-        <Text size="sm" c="feedback-negative">
-          {removeMetabaseManagedAiError}
+          {createLlmProviderError}
         </Text>
       )}
 
       <MetabotSettingUpModal
         isSavingConfiguration={
           isSettingUpModalOpen &&
-          (updateMetabotSettingsResult.isLoading ||
+          (createLlmProviderResult.isLoading ||
             metabaseManagedAiPurchase.isLoading)
         }
         opened={isSettingUpModalOpen}
@@ -308,18 +272,12 @@ function MetabaseManagedProviderCard({
   hasDeprecatedMetabaseAiProvider,
   hasMetabaseManagedAiProviderFeature,
   offerMetabaseManagedAi,
-  isModal,
-  resetProvider,
-  handleDisconnect,
 }: {
   isLoadingPricing: boolean;
   pricing: MetabaseManagedAiPricing | null;
   hasDeprecatedMetabaseAiProvider: boolean;
   hasMetabaseManagedAiProviderFeature: boolean;
   offerMetabaseManagedAi: boolean;
-  isModal: boolean;
-  resetProvider: VoidFunction;
-  handleDisconnect: VoidFunction;
 }) {
   const { data: metabotUsage } = useGetMetabotUsageQuery();
   const isLocked = metabotUsage?.is_locked;
@@ -357,11 +315,7 @@ function MetabaseManagedProviderCard({
             <Text c="text-secondary" fz="sm" lh={1.4}>
               {t`You've used all of your included AI service tokens. To keep using AI features you can either end your trial early and start your subscription, or stay in the trial and add your own AI provider API key.`}
             </Text>
-            <MetabotManagedProviderLimitActions
-              inline
-              mt="sm"
-              onConfigure={isModal ? resetProvider : handleDisconnect}
-            />
+            <MetabotManagedProviderLimitActions inline mt="sm" />
           </Flex>
         ))
         .with(
