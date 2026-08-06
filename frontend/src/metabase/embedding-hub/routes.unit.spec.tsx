@@ -42,6 +42,12 @@ jest.mock("./pages/GetStarted", () => ({
   ),
 }));
 
+jest.mock("./pages/EmbeddingHubSecurityPage", () => ({
+  EmbeddingHubSecurityPage: () => (
+    <div data-testid="security-page">{"Security"}</div>
+  ),
+}));
+
 jest.mock("metabase/embedding/setup-guide", () => ({
   SetupPermissionsAndTenantsPage: () => (
     <div data-testid="permissions-setup-page">{"Permissions setup"}</div>
@@ -71,6 +77,7 @@ describe("embedding hub routes", () => {
     ["/embedding", "get-started-page"],
     ["/embedding/permissions-setup", "permissions-setup-page"],
     ["/embedding/sso-setup", "sso-setup-page"],
+    ["/embedding/security", "security-page"],
   ])("renders the body for %s", async (route, testId) => {
     setup(route);
 
