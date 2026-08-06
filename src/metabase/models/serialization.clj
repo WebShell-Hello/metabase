@@ -64,6 +64,7 @@
    ;; legacy usages -- do not use in new code
    ^{:clj-kondo/ignore [:discouraged-namespace]} [metabase.legacy-mbql.schema :as mbql.s]
    [metabase.lib.core :as lib]
+   [metabase.lib.schema :as lib.schema]
    [metabase.lib.schema.common :as lib.schema.common]
    [metabase.lib.schema.id :as lib.schema.id]
    [metabase.lib.schema.parameter :as lib.schema.parameter]
@@ -75,6 +76,7 @@
    [metabase.util.json :as json]
    [metabase.util.log :as log]
    [metabase.util.malli :as mu]
+   [metabase.util.malli.humanize :as mu.humanize]
    [metabase.util.malli.registry :as mr]
    [metabase.util.match :as match]
    [toucan2.core :as t2]
@@ -1270,15 +1272,54 @@
     (m :guard map?)
     (import-mbql-map m)))
 
-(defn- normalize-imported [x]
+(def ^:dynamic *skip-schema-validation?*
+  "When true, [[import-mbql]] stores a normalized query without checking it against this instance's query schema."
+  false)
+
+(defn- validate-imported-query!
+  "Throws when `query` is a full MBQL 5 query that this instance's query schema rejects. Anything else - bare refs,
+  the MBQL fragments inside visualization settings, legacy MBQL 4 queries - is left alone."
+  [query]
+  ;; the point of checking at all: a shape this version has no representation for normalizes without complaint and
+  ;; is then stored, breaking the card on read. `validate` before `explain` - explain is much slower, and this runs
+  ;; on every imported query.
+  (when (and (= (:lib/type query) :mbql/query)
+             (not *skip-schema-validation?*)
+             (not (mr/validate ::lib.schema/query query)))
+    (let [errors (mu.humanize/humanize (mr/explain ::lib.schema/query query))]
+      ;; the message names two causes because `mu/defn` is not instrumented in prod: an app DB can hold MBQL the QP
+      ;; tolerates but this schema rejects, so a refusal is not on its own evidence of a newer export
+      (throw (ex-info (str "Refusing to import a query that does not match this Metabase's query schema. It was "
+                           "either exported by a newer Metabase whose query shape this version cannot represent, "
+                           "or stored by an instance that never validated it. Pass continue_on_error to skip just "
+                           "this entity, or set MB_SERIALIZATION_SKIP_SCHEMA_VALIDATION=true to skip this check "
+                           "for the whole import.")
+                      ;; no `:status`/`:status-code` here - `load-one!` rewraps everything thrown from this
+                      ;; block in a fresh ex-info, so nothing we attach reaches the API's status handling
+                      {:schema-errors errors})))))
+
+(defn- normalize-imported
+  "Normalizes ingested MBQL into this instance's representation, returning `x` unchanged if normalization fails.
+  Throws when the normalized result is a query [[validate-imported-query!]] rejects."
+  [x]
   (when x
-    (try
-      (if (mbql-ref? x)
-        (normalize-mbql-ref x)
-        (lib/normalize x))
-      (catch Throwable e
-        (log/warnf "Error normalizing imported MBQL: %s" (ex-message e))
-        x))))
+    ;; normalization failures stay non-fatal because they fire on content this instance produced itself - pivot
+    ;; column refs in visualization settings raise `:malli.core/invalid-schema` - so promoting them would reject
+    ;; legitimate imports. The sentinel keeps `validate-imported-query!` outside the `catch`, so its refusal
+    ;; propagates instead of being swallowed as a normalization failure; returning `x` from the catch would put it
+    ;; inside.
+    (let [normalized (try
+                       (if (mbql-ref? x)
+                         (normalize-mbql-ref x)
+                         (lib/normalize x))
+                       (catch Throwable e
+                         (log/warnf "Error normalizing imported MBQL: %s" (ex-message e))
+                         ::normalize-failed))]
+      (if (= normalized ::normalize-failed)
+        x
+        (do
+          (validate-imported-query! normalized)
+          normalized)))))
 
 (defn- import-mbql*
   [x]
