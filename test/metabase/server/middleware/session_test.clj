@@ -540,3 +540,221 @@
         nil                         nil nil nil "agent-api"    "agent-api"
         ;; fully anonymous, non-special route
         nil                         nil nil nil nil            nil))))
+
+(defn session-valid?
+  [session-key]
+  (boolean (#'mw.session/current-user-info-for-session session-key nil)))
+
+(defn- generate-session!
+  [user-id auth-identity-id & {:keys [mfa_auth_identity_id]}]
+  (let [session-id (session/generate-session-id)
+        session-key (str (random-uuid))
+        session-key-hashed (session/hash-session-key session-key)]
+    (t2/insert! :model/Session {:id session-id
+                                :key_hashed session-key-hashed
+                                :user_id user-id
+                                :auth_identity_id auth-identity-id
+                                :mfa_auth_identity_id mfa_auth_identity_id})
+    session-key))
+
+(defn generate-mfa-session!
+  [user-id auth-identity-id]
+  (let [totp-auth-identity-id (t2/insert! :model/AuthIdentity {:user_id  user-id
+                                                               :provider "totp"})]
+    (generate-session! user-id
+                       auth-identity-id
+                       :mfa_auth_identity_id totp-auth-identity-id)))
+
+(defn- generate-session-and-get-user-info!
+  [user-id auth-identity-id]
+  (let [session-key (generate-session! user-id auth-identity-id)
+        session     (#'mw.session/current-user-info-for-session session-key nil)]
+    session))
+
+(deftest mfa-password-test
+  (testing "password"
+    (testing "With feature flag off, password works"
+      (mt/with-premium-features
+       #{}
+        (mt/with-temp
+          [:model/User {user-id :id} {}]
+          (let [auth-identity (t2/select-one :model/AuthIdentity :user_id user-id)
+                session       (generate-session-and-get-user-info! user-id (:id auth-identity))]
+            (is (some? session))))))
+    (testing "When you lose access to the feature, MFA doesn't apply anymore."
+      (mt/when-ee-evailable
+       (mt/with-premium-features
+        #{:multi-factor-auth}
+         (mt/with-temporary-setting-values
+           [mfa-enforcement          :required
+            mfa-requirement-deadline nil]
+           (mt/with-premium-features
+            #{}
+             (mt/with-temp
+               [:model/User {user-id :id} {}]
+               (let [auth-identity (t2/select-one :model/AuthIdentity :user_id user-id)
+                     session       (generate-session-and-get-user-info! user-id (:id auth-identity))]
+                 (is (some? session)))))))))
+    (mt/when-ee-evailable
+     (testing "With feature flag on, password doesn't work"
+       (mt/with-premium-features
+        #{:multi-factor-auth}
+         (mt/with-temporary-setting-values
+           [mfa-enforcement :required
+            mfa-requirement-deadline nil]
+           (mt/with-temp
+             [:model/User {user-id :id} {}]
+             (let [auth-identity (t2/select-one :model/AuthIdentity :user_id user-id)
+                   session       (generate-session-and-get-user-info! user-id (:id auth-identity))]
+               (is (nil? session)))))))
+     (testing "With feature flag on before deadline, password doesn't work"
+       (mt/with-premium-features
+        #{:multi-factor-auth}
+         (mt/with-temporary-setting-values
+           [mfa-enforcement :required
+            mfa-requirement-deadline (t/plus (t/offset-date-time)
+                                             (t/hours 16))]
+           (mt/with-temp
+             [:model/User {user-id :id} {}]
+             (let [auth-identity (t2/select-one :model/AuthIdentity :user_id user-id)
+                   session       (generate-session-and-get-user-info! user-id (:id auth-identity))]
+               (is (some? session)))))))
+     (testing "With feature flag on after deadline, password doesn't work"
+       (mt/with-premium-features
+        #{:multi-factor-auth}
+         (mt/with-temporary-setting-values
+           [mfa-enforcement :required
+            mfa-requirement-deadline (t/minus (t/offset-date-time)
+                                              (t/hours 16))]
+           (mt/with-temp
+             [:model/User {user-id :id} {}]
+             (let [auth-identity (t2/select-one :model/AuthIdentity :user_id user-id)
+                   session       (generate-session-and-get-user-info! user-id (:id auth-identity))]
+               (is (nil? session))))))))))
+
+(deftest mfa-providers-test
+  (init-status/set-complete!)
+  (doseq [provider (->> (descendants :metabase.auth-identity.provider/provider)
+                        ;; We test password separately above because of toucan weirdnes
+                        (remove #{:provider/password})
+                        ;; This one doesn't let you get a session normally
+                        (remove #{:provider/emailed-secret-password-reset}))]
+    (testing (name provider)
+      (testing "With feature flag off, all providers work"
+        (mt/with-premium-features
+         #{}
+          (mt/with-temp
+            [:model/User {user-id :id} {}
+             :model/AuthIdentity {auth-identity-id :id} {:user_id  user-id
+                                                         :provider (name provider)}]
+            (let [session (generate-session-and-get-user-info! user-id auth-identity-id)]
+              (is (some? session))))))
+      (testing "When you lose access to the feature, MFA doesn't apply anymore."
+        (mt/when-ee-evailable
+         (mt/with-premium-features
+          #{:multi-factor-auth}
+           (mt/with-temporary-setting-values
+             [mfa-enforcement          :required
+              mfa-requirement-deadline nil]
+             (mt/with-premium-features
+              #{}
+               (mt/with-temp
+                 [:model/User {user-id :id} {}
+                  :model/AuthIdentity {auth-identity-id :id} {:user_id  user-id
+                                                              :provider (name provider)}]
+                 (let [session (generate-session-and-get-user-info! user-id auth-identity-id)]
+                   (is (some? session)))))))))
+      (mt/when-ee-evailable
+       (let [supports-mfa (isa? provider :metabase.auth-identity.provider/supports-mfa)]
+         (testing "With mfa is being enforced, methods that support mfa don't work"
+           (mt/with-premium-features
+            #{:multi-factor-auth}
+             (mt/with-temporary-setting-values
+               [mfa-enforcement :required
+                mfa-requirement-deadline nil]
+               (mt/with-temp
+                 [:model/User {user-id :id} {}
+                  :model/AuthIdentity {auth-identity-id :id} {:user_id  user-id
+                                                              :provider (name provider)}]
+                 (let [session (generate-session-and-get-user-info! user-id auth-identity-id)]
+                   (is ((if supports-mfa nil? some?) session)))))))
+         (testing "With mfa is being enforced but the enrollment deadline has not passed, methods that support mfa still work"
+           (mt/with-premium-features
+            #{:multi-factor-auth}
+             (mt/with-temporary-setting-values
+               [mfa-enforcement :required
+                mfa-requirement-deadline (t/plus (t/offset-date-time)
+                                                 (t/hours 16))]
+               (mt/with-temp
+                 [:model/User {user-id :id} {}
+                  :model/AuthIdentity {auth-identity-id :id} {:user_id  user-id
+                                                              :provider (name provider)}]
+                 (let [session (generate-session-and-get-user-info! user-id auth-identity-id)]
+                   (is (some? session)))))))
+         (testing "With mfa is being enforced but the enrollment deadline has not passed, methods that support mfa don't work"
+           (mt/with-premium-features
+            #{:multi-factor-auth}
+             (mt/with-temporary-setting-values
+               [mfa-enforcement :required
+                mfa-requirement-deadline (t/minus (t/offset-date-time)
+                                                  (t/hours 16))]
+               (mt/with-temp
+                 [:model/User {user-id :id} {}
+                  :model/AuthIdentity {auth-identity-id :id} {:user_id  user-id
+                                                              :provider (name provider)}]
+                 (let [session (generate-session-and-get-user-info! user-id auth-identity-id)]
+                   (is ((if supports-mfa nil? some?) session))))))))))))
+
+(deftest mfa-providers-list-test
+  (testing "Ldap and password are the only ones that support mfa"
+    (is (= #{:provider/password :provider/ldap}
+           (descendants :metabase.auth-identity.provider/supports-mfa)))))
+
+(deftest mfa-session-preservation-test
+  (init-status/set-complete!)
+  (testing "If you had a session before MFA was required, it is not preserved"
+    (mt/when-ee-evailable
+     (mt/with-premium-features
+      #{}
+       (mt/with-temp
+         [:model/User {user-id :id} {}]
+         (let [auth-identity (t2/select-one :model/AuthIdentity :user_id user-id)
+               session-key (generate-session! user-id (:id auth-identity))]
+           (is (session-valid? session-key))
+           (mt/with-premium-features
+            #{:multi-factor-auth}
+             (mt/with-temporary-setting-values
+               [mfa-enforcement :required
+                mfa-requirement-deadline nil]
+               (is (not (session-valid? session-key))))))))))
+  (testing "If you had a session before MFA was required, but it was MFA'd, it is still preserved"
+    (mt/when-ee-evailable
+     (mt/with-premium-features
+      #{}
+       (mt/with-temp
+         [:model/User {user-id :id} {}]
+         (let [auth-identity (t2/select-one :model/AuthIdentity :user_id user-id)
+               session-key   (generate-mfa-session! user-id (:id auth-identity))]
+           (is (session-valid? session-key))
+           (mt/with-premium-features
+            #{:multi-factor-auth}
+             (mt/with-temporary-setting-values
+               [mfa-enforcement :required
+                mfa-requirement-deadline nil]
+               (is (session-valid? session-key)))))))))
+  (testing "If you had a session before the MFA requirement deadline, but it was MFA'd, it is still preserved"
+    (mt/when-ee-evailable
+     (mt/with-premium-features
+      #{}
+       (mt/with-temp
+         [:model/User {user-id :id} {}]
+         (let [auth-identity (t2/select-one :model/AuthIdentity :user_id user-id)
+               session-key   (generate-mfa-session! user-id (:id auth-identity))]
+           (is (session-valid? session-key))
+           (mt/with-premium-features
+            #{:multi-factor-auth}
+             (mt/with-temporary-setting-values
+               [mfa-enforcement :required
+                mfa-requirement-deadline (t/minus (t/offset-date-time)
+                                                  (t/hours 16))]
+               (is (session-valid? session-key))))))))))
