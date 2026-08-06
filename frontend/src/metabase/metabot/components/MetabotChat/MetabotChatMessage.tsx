@@ -502,7 +502,8 @@ const IncompleteTurnAlert = ({
     )
     .with(
       "content-filter",
-      () => t`Response from ${metabotName} was stopped by a content filter`,
+      () =>
+        t`Response from ${metabotName} was stopped by a content filter. Try rephrasing your question.`,
     )
     .otherwise(
       () => t`Response from ${metabotName} stopped before it finished`,
