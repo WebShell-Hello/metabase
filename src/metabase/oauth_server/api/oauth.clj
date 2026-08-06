@@ -14,6 +14,7 @@
    [metabase.request.core :as request]
    [metabase.system.core :as system]
    [metabase.util.log :as log]
+   [metabase.util.malli.schema :as ms]
    [metabase.util.throttle :as u.throttle]
    [oidc-provider.core :as oidc]
    [oidc-provider.protocol :as proto]
@@ -188,7 +189,15 @@
 (api.macros/defendpoint :post "/register"
   :- [:map [:status [:enum 201 400 403 404 429]] [:body :any]]
   "Handles dynamic client registration (RFC 7591)."
-  [_route-params _query-params body :- :any
+  [_route-params
+   _query-params
+   body :- [:maybe {:decode/api {:enter (fn [body] (when (map? body) body))}}
+            [:map {:closed false}
+             [:application_type {:optional true} [:maybe :string]]
+             [:client_name      {:optional true} [:maybe :string]]
+             [:grant_types      {:optional true} [:maybe [:sequential :string]]]
+             [:redirect_uris    {:optional true} [:maybe [:sequential :string]]]
+             [:scope            {:optional true} [:maybe :string]]]]
    request]
   (if-not (oauth-settings/oauth-server-dynamic-registration-enabled)
     {:status  403
@@ -236,8 +245,10 @@
 (api.macros/defendpoint :get "/register/:client-id"
   :- [:map [:status [:enum 200 401 404]] [:body :map]]
   "Handles client configuration read (RFC 7592)."
-  [{:keys [client-id]}
-   _query-params _body
+  [{:keys [client-id]} :- [:map
+                           [:client-id ms/NonBlankString]]
+   _query-params
+   _body
    request]
   (or (when-let [provider (oauth-server/get-provider)]
         (let [token (oauth-server/extract-bearer-token request)]
@@ -251,10 +262,22 @@
                :body    body}))))
       {:status 404 :body {:error "not_found"}}))
 
+#_{:clj-kondo/ignore [:metabase/validate-defendpoint-query-params-use-kebab-case]}
 (api.macros/defendpoint :get "/authorize"
   :- [:map [:status [:enum 200 302 400 404]] [:body [:or :string :map]]]
   "Handles the authorization endpoint (GET /oauth/authorize)."
-  [_route-params query-params _body
+  [_route-params
+   query-params :- [:map {:closed false}
+                    [:client_id             {:optional true} [:maybe :string]]
+                    [:response_type         {:optional true} [:maybe :string]]
+                    [:redirect_uri          {:optional true} [:maybe :string]]
+                    [:scope                 {:optional true} [:maybe :string]]
+                    [:state                 {:optional true} [:maybe :string]]
+                    [:code_challenge        {:optional true} [:maybe :string]]
+                    [:code_challenge_method {:optional true} [:maybe :string]]
+                    [:nonce                 {:optional true} [:maybe :string]]
+                    [:resource              {:optional true} [:maybe [:or :string [:sequential :string]]]]]
+   _body
    request]
   (if-not (:metabase-user-id request)
     {:status  302
@@ -288,7 +311,22 @@
 (api.macros/defendpoint :post "/authorize/decision"
   :- [:map [:status [:enum 302 400 401 403 404 429]] [:body [:or :string :map]]]
   "Handles the authorization decision (POST /oauth/authorize/decision)."
-  [_route-params _query-params body
+  [_route-params
+   _query-params
+   body :- [:map {:closed false
+                  :decode/api {:enter (fn [body] (if (map? body) body {}))}}
+            [:csrf_token            {:optional true} [:maybe :string]]
+            [:params_sig            {:optional true} [:maybe :string]]
+            [:approved              {:optional true} [:maybe :string]]
+            [:client_id             {:optional true} [:maybe :string]]
+            [:response_type         {:optional true} [:maybe :string]]
+            [:redirect_uri          {:optional true} [:maybe :string]]
+            [:scope                 {:optional true} [:maybe :string]]
+            [:state                 {:optional true} [:maybe :string]]
+            [:code_challenge        {:optional true} [:maybe :string]]
+            [:code_challenge_method {:optional true} [:maybe :string]]
+            [:nonce                 {:optional true} [:maybe :string]]
+            [:resource              {:optional true} [:maybe [:or :string [:sequential :string]]]]]
    request]
   (if-not (:metabase-user-id request)
     {:status  401
@@ -331,7 +369,19 @@
 (api.macros/defendpoint :post "/token"
   :- [:map [:status [:enum 200 400 401 404 429]] [:body :map]]
   "Handles the token endpoint (POST /oauth/token)."
-  [_route-params _query-params body
+  [_route-params
+   _query-params
+   body :- [:map {:closed false
+                  :decode/api {:enter (fn [body] (if (map? body) body {}))}}
+            [:grant_type    {:optional true} [:maybe :string]]
+            [:code          {:optional true} [:maybe :string]]
+            [:redirect_uri  {:optional true} [:maybe :string]]
+            [:refresh_token {:optional true} [:maybe :string]]
+            [:client_id     {:optional true} [:maybe :string]]
+            [:client_secret {:optional true} [:maybe :string]]
+            [:scope         {:optional true} [:maybe :string]]
+            [:code_verifier {:optional true} [:maybe :string]]
+            [:resource      {:optional true} [:maybe [:or :string [:sequential :string]]]]]
    request]
   (let [ip-address (request/ip-address request)
         ;; Fall back to IP when client_id isn't in the body (e.g. confidential clients using
@@ -363,7 +413,13 @@
 (api.macros/defendpoint :post "/revoke"
   :- [:map [:status [:enum 200 404]]]
   "Handles the token revocation endpoint (POST /oauth/revoke) per RFC 7009."
-  [_route-params _query-params _body
+  [_route-params
+   _query-params
+   _body :- [:map {:decode/api {:enter (fn [body] (if (map? body) body {}))}}
+             [:token           {:optional true} [:maybe :string]]
+             [:token_type_hint {:optional true} [:maybe :string]]
+             [:client_id       {:optional true} [:maybe :string]]
+             [:client_secret   {:optional true} [:maybe :string]]]
    request]
   (or (when-let [provider (oauth-server/get-provider)]
         ((oidc/revocation-handler provider) request))

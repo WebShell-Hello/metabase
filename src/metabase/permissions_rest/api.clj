@@ -89,7 +89,12 @@
    {:keys [skip-graph force]} :- [:map
                                   [:skip-graph {:default false} [:maybe ms/BooleanValue]]
                                   [:force      {:default false} [:maybe ms/BooleanValue]]]
-   body :- :map]
+   body :- [:map
+            [:groups                          ms/Map]
+            [:revision       {:optional true} [:maybe ms/Int]]
+            [:force          {:optional true} [:maybe :boolean]]
+            [:sandboxes      {:optional true} [:maybe [:sequential ms/Map]]]
+            [:impersonations {:optional true} [:maybe [:sequential ms/Map]]]]]
   (api/check-superuser)
   (let [new-graph (mc/decode ::permissions-rest.schema/strict-api-permissions-graph
                              body
