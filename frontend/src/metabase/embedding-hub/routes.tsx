@@ -6,7 +6,7 @@ import { Route } from "metabase/router";
 import * as Urls from "metabase/urls";
 
 import { EmbeddingHubLayout } from "./components/EmbeddingHubLayout";
-import { EmbeddingHubGetStartedPage } from "./pages";
+import { EmbeddingHubGetStartedPage, EmbeddingHubSecurityPage } from "./pages";
 import { CanAccessEmbeddingHub } from "./route-guards";
 
 /**
@@ -14,8 +14,8 @@ import { CanAccessEmbeddingHub } from "./route-guards";
  * Removing the admin section is EMB-1526 and comes last, together with the
  * back-compat redirects.
  *
- * One tab today. The remaining six arrive with their own issues, each adding a
- * route here, an export to `pages/index.ts` and a tab to the nav.
+ * The remaining tabs arrive with their own issues, each adding a route here, an
+ * export to `pages/index.ts` and a tab to the nav.
  */
 export function getEmbeddingHubRoutes() {
   return (
@@ -30,6 +30,7 @@ export function getEmbeddingHubRoutes() {
           element={<SetupPermissionsAndTenantsPage />}
         />
         <Route path="sso-setup" element={<SetupSsoPage />} />
+        <Route path="security" element={<EmbeddingHubSecurityPage />} />
       </Route>
     </Route>
   );
