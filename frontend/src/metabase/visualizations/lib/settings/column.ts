@@ -43,7 +43,6 @@ import {
 } from "metabase-lib/v1/queries/utils/dataset";
 import {
   isCoordinate,
-  isCurrency,
   isDate,
   isDateWithoutTime,
   isNumber,
@@ -293,9 +292,6 @@ export const NUMBER_COLUMN_SETTINGS: VisualizationSettingsDefinitions = {
       ],
     }),
     getDefault: getDefaultNumberStyle,
-    // hide this for currency
-    getHidden: (column, settings) =>
-      isCurrency(column) && settings.number_style === "currency",
     readDependencies: ["currency"],
   },
   currency: {
